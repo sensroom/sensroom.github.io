@@ -24,7 +24,10 @@ const run = (r) => { if (!plain(r) || !word(r.id) || !Number.isFinite(r.score) |
 export const cleanName = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 30);
 export function clean(d) {
   const o = fresh(); if (!plain(d)) return o;
-  const got = { ...pick(d.settings, Object.keys(RULES)) }; Object.assign(o.settings, got); o.wiped = time(d.wiped);
+  const s = plain(d.settings) ? { ...d.settings } : {};
+  // Recoil used to start with a bare gun, which kicks far more than the guns people play. Move untouched setups over once.
+  if (plain(d.settings) && !s.kit) { if ((s.barrel ?? 'none') === 'none' && (s.grip ?? 'none') === 'none') Object.assign(s, { barrel: 'flash', grip: 'vertical' }); s.kit = 1; }
+  const got = { ...pick(s, Object.keys(RULES)) }; Object.assign(o.settings, got); o.wiped = time(d.wiped);
   // Files from before accounts have no times. Count them as the oldest real choice there is.
   for (const k of Object.keys(got)) { const t = plain(d.when) ? time(d.when[k]) : d.settings.isSet ? 1 : 0; if (t) o.when[k] = t; }
   o.history = (Array.isArray(d.history) ? d.history : []).map(run).filter(Boolean);
@@ -53,8 +56,6 @@ let who = null, data = fresh(); const listeners = new Set();
 const name = (id = who) => (id ? `${GUEST}:${id}` : GUEST);
 function read(id = who) {
   try { const d = JSON.parse(localStorage.getItem(name(id))); if (!d) return null;
-    // Recoil used to start with a bare gun, which kicks far more than the guns people play. Move untouched setups over once.
-    const old = d.settings; if (old && !old.kit) { if ((old.barrel ?? 'none') === 'none' && (old.grip ?? 'none') === 'none') Object.assign(old, { barrel: 'flash', grip: 'vertical' }); old.kit = 1; }
     return clean(d); } catch (e) { console.warn('Saved data could not be read, starting fresh.', e); return null; }
 }
 const put = () => { try { localStorage.setItem(name(), JSON.stringify(data)); return true; } catch (e) { console.warn('Could not save.', e); return false; } };

@@ -332,5 +332,10 @@ cloud.hold = () => !!live; cloud.watch(() => { accountLink(); const now = `${clo
 store.watch((from) => { if (from !== 'here' && page !== 'account') redraw(); });
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
 if (totalSeconds() !== 600) console.error('The finder is not 10 minutes long:', totalSeconds());
+// The site moved here, and browsers keep saves per address. The page at the old address passes them along, and they are added once.
+if (location.hash.startsWith('#moved=')) {
+  const sent = location.hash.slice(7); history.replaceState(null, '', `${location.pathname}#/`);
+  try { if (document.referrer.startsWith('https://laspapas1212.github.io/') && !localStorage.getItem('sensroom-moved')) { store.take(JSON.parse(decodeURIComponent(sent))); localStorage.setItem('sensroom-moved', '1'); level = store.settings.level; } } catch (e) { console.warn('The save from the old address could not be read.', e); }
+}
 route(); accountLink(); cloud.start();
 Object.assign(window, { __sensroom: { get live() { return live; }, store, cloud } });
