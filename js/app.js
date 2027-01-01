@@ -2,7 +2,8 @@ import { radPerCount, ASPECTS, SCOPES, SCOPE_KEYS, adsRatio, cm360, cmAds, cmHip
 import { DRILLS, LEVELS, WARMUPS, clicker } from './drills.js';
 import { Finder, PLAN, block, settingsFor, totalSeconds } from './finder.js';
 import { CHECKED, PROS } from './pros.js';
-import { store, streak } from './store.js';
+import { cleanName, store, streak } from './store.js';
+import { cloud } from './cloud.js';
 import { BARRELS, GRIPS, GUNS, GUNS_SOURCE, howTo, patternSvg, spray, stats } from './guns.js';
 import { rankOf, rate } from './rating.js';
 import { Session } from './play.js';
@@ -11,11 +12,15 @@ import { Range } from './range.js';
 import { makeBot } from './bot.js';
 
 export const LINKS = { discord: 'https://discord.gg/ex7xmdQrUD', instagram: '' };
+// Refuse to run inside someone else's page, where a hidden frame could steal clicks.
+if (top !== self) { document.body.textContent = 'Open Sensroom in its own tab.'; throw new Error('Sensroom does not run inside other pages.'); }
 const main = document.getElementById('main'), stage = document.getElementById('stage'), $ = (s, r = main) => r.querySelector(s), $$ = (s, r = main) => [...r.querySelectorAll(s)];
-let level = store.settings.level in LEVELS ? store.settings.level : 0, live = null, cleanup = null, toastTimer;
+let level = store.settings.level in LEVELS ? store.settings.level : 0, live = null, cleanup = null, toastTimer, page = '', opened = '', formTouched = false;
 
 const adsRad = (s) => radPerCount(s, '1');
 const num = (v, d = 1) => Number(v.toFixed(d)).toLocaleString('en-US', { maximumFractionDigits: d });
+/** Text a person typed or another service sent, made safe to put in the page. */
+const esc = (t) => String(t ?? '').replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 const cmText = (c) => `${num(c)} cm`;
 function toast(t) { const e = document.getElementById('toast'); e.textContent = t; e.className = 'show'; clearTimeout(toastTimer); toastTimer = setTimeout(() => (e.className = ''), 2600); }
 async function copy(text, what) { try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast('Your browser blocked copying. Select the numbers and copy them by hand.'); } }
@@ -24,7 +29,7 @@ const touchOnly = () => !matchMedia('(any-pointer: fine)').matches;
 // ---- starting sessions -------------------------------------------------------------------------------
 function open(opts) {
   if (touchOnly()) { toast('Drills need a mouse. Open Sensroom on your computer.'); return; }
-  live?.close(); stage.hidden = false; document.body.classList.add('playing');
+  live?.close(); opened = location.hash; stage.hidden = false; document.body.classList.add('playing');
   const end = (f) => (...a) => { stage.hidden = true; document.body.classList.remove('playing'); live = null; f?.(...a); };
   try { live = new Session(stage, { ...store.settings, ads: { ...store.settings.ads } }, { ...opts, done: end(opts.done), quit: end(opts.quit) }); } catch (e) { console.error(e); end()(); toast('Your browser could not start 3D graphics. Turn on hardware acceleration and reload.'); return; }
   live.go();
@@ -73,6 +78,10 @@ const drillCard = (id) => { const d = DRILLS[id], su = setupFor(id), b = store.b
 const warmCard = (id) => { const w = WARMUPS[id]; return `<button class="card warm" data-warm="${id}"><b class="mins">${w.mins}<small>min</small></b><span><strong>${w.name}</strong><span class="blurb">${w.note}</span><span class="chain">${w.list.map(([d]) => DRILLS[d].name).join(', ')}</span></span></button>`; };
 function wire() { $$('[data-drill]').forEach((b) => (b.onclick = () => (b.dataset.drill === 'recoil' ? (location.hash = '#/recoil') : playDrill(b.dataset.drill)))); $$('[data-warm]').forEach((b) => (b.onclick = () => playWarmup(b.dataset.warm))); $$('[data-level]').forEach((b) => (b.onclick = () => { level = +b.dataset.level; store.set({ level }); const y = scrollY; route(); scrollTo(0, y); $(`[data-level="${level}"]`)?.focus({ preventScroll: true }); })); }
 
+const sensLine = (s) => `${s.dpi} DPI, ${s.h} / ${s.v}, ${cmText(cmHip(s))} per turn`;
+/** Quick switch between the player's own presets. Shown once there is one to switch to. */
+const presetPicker = () => { const list = store.presets, on = store.activePreset; return list.length ? `<div class="presetbar"><label><span>Preset</span><select data-preset>${on ? '' : '<option value="" selected>Your current settings</option>'}${list.map((p) => `<option value="${p.id}" ${p.id === on?.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><a href="#/settings?presets">Edit presets</a></div>` : ''; };
+function wirePresets() { $$('[data-preset]').forEach((b) => (b.onchange = () => { const p = store.presets.find((x) => x.id === b.value); if (p && store.usePreset(p.id)) { redraw(); toast(`${p.name} is on. ${p.settings.dpi === undefined ? '' : `Set your mouse to ${p.settings.dpi} DPI.`}`); } })); }
 const proCm = (p) => (p.dpi ? cm360(hipRad(p.h, p.mult ?? 0.02), p.dpi) : null);
 /** Every mouse pro on one scale of distance per full turn, with the player marked. */
 function scaleChart() {
@@ -88,7 +97,7 @@ function links() { for (const k of ['discord', 'instagram']) document.querySelec
 
 function home() {
   const s = store.settings, n = streak(store.history);
-  show(`<section class="hero"><canvas id="demo" aria-hidden="true"></canvas><div class="wrap"><h1>Find your sens.<br>Win your gunfights.</h1><p class="lead">Aim training for Rainbow Six Siege that runs in your browser at your exact in-game sensitivity.</p><p class="row"><a class="btn" href="#/finder">Find my sensitivity</a><button class="btn ghost" data-warm="quick">3-minute warm-up</button></p><p class="fine">${s.isSet ? `Set to ${s.h} / ${s.v} at ${s.dpi} DPI, ${cmText(cmHip(s))} per turn.${n ? ` ${n} day streak.` : ''}` : 'Free, no account. Matched to Year 11 Season 4.'}</p></div></section>
+  show(`<section class="hero"><canvas id="demo" aria-hidden="true"></canvas><div class="wrap"><h1>Find your sens.<br>Win your gunfights.</h1><p class="lead">Aim training for Rainbow Six Siege that runs in your browser at your exact in-game sensitivity.</p><p class="row"><a class="btn" href="#/finder">Find my sensitivity</a><button class="btn ghost" data-warm="quick">3-minute warm-up</button></p><p class="fine">${s.isSet ? `${store.activePreset ? `${esc(store.activePreset.name)}: set` : 'Set'} to ${s.h} / ${s.v} at ${s.dpi} DPI, ${cmText(cmHip(s))} per turn.${n ? ` ${n} day streak.` : ''}` : 'Free, no account needed. Matched to Year 11 Season 4.'}</p></div></section>
   <section class="wrap"><header class="head"><h2>Pick a drill</h2>${levelPicker()}</header>${nextUp()}<div class="grid drills">${Object.keys(DRILLS).map(drillCard).join('')}</div></section>
   <section class="band"><div class="wrap split"><div><h2>Ten minutes to the right number</h2><p>You play short rounds at hidden speeds. Sensroom measures how fast you hit, how well you track, and takes out the part that is only you warming up. You get one number to type into Siege.</p><p class="row"><a class="btn" href="#/finder">Start the test</a></p></div><ol class="steps"><li><b>Enter what you use now</b>Your DPI and sensitivity, or drop in your Siege settings file.</li><li><b>Play without knowing the speed</b>Five speeds first, then closer ones around your best.</li><li><b>Type in the result</b>A slider value, your scope sliders and how sure the test is.</li></ol></div></section>
   <section class="wrap"><header class="head"><h2>Where the pros sit</h2><a href="#/pros">See and copy all settings</a></header>${scaleChart()}</section>
@@ -109,7 +118,7 @@ function demo() {
 }
 
 function drills() {
-  show(`<section class="wrap page"><h1>Drills</h1><p class="lead">Ten drills, all at your Siege sensitivity. Each one shows you the rules first. Hold right click to aim down sights.</p><header class="head"><h2>Warm-ups</h2>${levelPicker()}</header><div class="grid three">${Object.keys(WARMUPS).map(warmCard).join('')}</div><h2>Single drills</h2><div class="grid drills wide">${Object.keys(DRILLS).map(drillCard).join('')}</div><h2>What each one is for</h2><dl class="why">${Object.values(DRILLS).map((d) => `<div><dt>${d.name}</dt><dd>${d.why}${d.keys ? ` ${d.keys}.` : ''}</dd></div>`).join('')}</dl></section>`); wire();
+  show(`<section class="wrap page"><h1>Drills</h1><p class="lead">Ten drills, all at your Siege sensitivity. Each one shows you the rules first. Hold right click to aim down sights.</p>${presetPicker()}<header class="head"><h2>Warm-ups</h2>${levelPicker()}</header><div class="grid three">${Object.keys(WARMUPS).map(warmCard).join('')}</div><h2>Single drills</h2><div class="grid drills wide">${Object.keys(DRILLS).map(drillCard).join('')}</div><h2>What each one is for</h2><dl class="why">${Object.values(DRILLS).map((d) => `<div><dt>${d.name}</dt><dd>${d.why}${d.keys ? ` ${d.keys}.` : ''}</dd></div>`).join('')}</dl></section>`); wire(); wirePresets();
 }
 
 function recoil() {
@@ -190,10 +199,25 @@ function tryPro(p) {
     open({ items: [it], done: ([r]) => { pros(); toast(`${r.result.hits} hits at ${p.name}'s speed. Your own settings are unchanged.`); }, quit: () => pros() }); });
 }
 
+/** One card per preset. The one in use is marked. */
+const presetCards = () => { const list = store.presets, on = store.activePreset; return list.length ? list.map((p) => `<article class="presetcard${p.id === on?.id ? ' on' : ''}" data-id="${p.id}"><div><h3>${esc(p.name)}</h3><p>${sensLine(p.settings)}</p></div><p class="row">${p.id === on?.id ? '<span class="tag hot">In use</span>' : `<button type="button" class="btn small" data-do="use">Use</button><button type="button" class="btn ghost small" data-do="update">Update to current</button>`}<button type="button" class="btn ghost small" data-do="rename">Rename</button><button type="button" class="btn ghost small" data-do="drop">Delete</button></p></article>`).join('') : '<p class="fine">Save your setup under a name, like "Main" or "Low sens", and switch back to it any time. You can keep 30.</p>'; };
+function wirePresetCards() {
+  const say = (e) => ($('#perr').textContent = e?.message ?? ''), again = (t) => { const y = scrollY; formTouched = false; settings(); scrollTo(0, y); if (t) toast(t); };
+  $('#addpreset').onsubmit = (e) => { e.preventDefault(); const n = e.target.elements.name; try { if (!cleanName(n.value)) throw new Error('Give the preset a name.'); if (formTouched) throw new Error('You have changes below that are not saved yet. Press Save first, then make the preset.'); store.savePreset(n.value, store.settings); again(`${cleanName(n.value)} saved`); } catch (x) { say(x); n.focus(); } };
+  $$('.presetcard').forEach((c) => { const p = store.presets.find((x) => x.id === c.dataset.id); if (!p) return; $$('[data-do]', c).forEach((b) => (b.onclick = () => { say();
+    if (b.dataset.do === 'use') { store.usePreset(p.id); again(`${p.name} is on. Set your mouse to ${p.settings.dpi} DPI.`); }
+    if (b.dataset.do === 'update') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Replace its numbers?'; return; } store.savePreset(p.name, store.settings, p.id); again(`${p.name} updated`); }
+    if (b.dataset.do === 'drop') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Click again to delete'; return; } store.dropPreset(p.id); again('Preset deleted'); }
+    if (b.dataset.do === 'rename') { const h = $('h3', c), f = document.createElement('form'); f.className = 'row'; f.innerHTML = '<input maxlength="30" aria-label="Preset name" required><button class="btn small">Save name</button>'; const i = $('input', f); i.value = p.name; h.replaceWith(f); i.focus(); i.select(); f.onsubmit = (e) => { e.preventDefault(); try { store.savePreset(i.value, p.settings, p.id); again(); } catch (x) { say(x); } }; i.onkeydown = (e) => { if (e.key === 'Escape') again(); }; }
+  })); });
+}
+
 const FIELDS = [['dpi', 'Mouse DPI', 100, 32000, 1], ['h', 'Mouse sensitivity horizontal', 1, 100, 1], ['v', 'Mouse sensitivity vertical', 1, 100, 1], ['fov', 'Field of view', 60, 90, 1], ['mult', 'MouseSensitivityMultiplierUnit', 0.0001, 1, 'any'], ['xfactor', 'XFactorAiming', 0.0001, 1, 'any']];
-function settings() {
-  const s = store.settings; const f = ([k, l, a, b, st]) => `<label><span>${l}</span><input type="number" inputmode="decimal" name="${k}" min="${a}" max="${b}" step="${st}" value="${s[k]}" required></label>`;
+function settings(jump) {
+  formTouched = false; const s = store.settings; const f = ([k, l, a, b, st]) => `<label><span>${l}</span><input type="number" inputmode="decimal" name="${k}" min="${a}" max="${b}" step="${st}" value="${s[k]}" required></label>`;
   show(`<section class="wrap page"><h1>My sensitivity</h1><p class="lead">Copy these from Siege. Every drill then turns exactly as far as Siege does for the same mouse movement.</p>
+  <section id="presets" class="card pad presets"><div class="head"><h2>Your presets</h2><form id="addpreset" class="row"><label class="name"><span>Name</span><input name="name" maxlength="30" autocomplete="off" required></label><button class="btn small">Save current as preset</button></form></div><p class="err" id="perr" role="alert"></p><div class="presetlist">${presetCards()}</div></section>
+  ${store.separate ? '<p class="note">This computer keeps its own sensitivity. Changes here do not reach your other PCs. <a href="#/account">Change that</a></p>' : ''}
   <form id="f" class="split" novalidate><div class="card pad"><h2>Quick way</h2><label class="drop" id="drop"><input type="file" id="ini" accept=".ini,text/plain"><b>Drop in GameSettings.ini</b><span>Documents \\ My Games \\ Rainbow Six - Siege \\ your ID folder. Read on this computer only, never uploaded. DPI is not in the file, so set that yourself.</span></label><div id="notes"></div>
   <h2>By hand</h2><div class="fields">${FIELDS.slice(0, 4).map(f).join('')}<label><span>Aspect ratio in Siege</span><select name="aspect">${Object.keys(ASPECTS).map((a) => `<option ${a === s.aspect ? 'selected' : ''}>${a}</option>`).join('')}</select></label><label><span>How Siege fills your monitor</span><select name="view"><option value="fill" ${s.view === 'fill' ? 'selected' : ''}>Fills the whole screen</option><option value="wide" ${s.view === 'wide' ? 'selected' : ''}>16:9 area on a wider monitor</option><option value="bars" ${s.view === 'bars' ? 'selected' : ''}>Black bars, not stretched</option></select></label></div>
   <details id="dpi"><summary>Not sure of your DPI? Measure it</summary><ol class="how"><li>Lay one of these flat and line your mouse up with one end.</li><li>Click Start, slide the mouse in a straight line to the other end, then click.</li></ol><div class="row"><label><span>What you have</span><select id="len">${Object.entries(LENGTHS).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('')}</select></label><button type="button" class="btn ghost" id="slide">Start</button></div><p class="fine" id="dpiout" role="status">Longer is more accurate. Do it twice to be sure.</p></details>
@@ -206,18 +230,18 @@ function settings() {
   const read = () => { const d = new FormData(form), o = { ads: {} }; for (const [k, l, a, b] of FIELDS) { o[k] = parseFloat(d.get(k)); if (!(o[k] >= a && o[k] <= b)) throw new Error(`${l} has to be between ${a} and ${b}.`); } for (const k in SCOPES) { o.ads[k] = parseFloat(d.get(`ads${k}`)); if (!(o.ads[k] >= 1 && o.ads[k] <= 200)) throw new Error(`The ${SCOPES[k].label} slider has to be between 1 and 200.`); } o.aspect = d.get('aspect'); o.view = d.get('view'); o.cross = d.get('cross'); for (const k of ['toggleAds', 'invert', 'sound']) o[k] = d.has(k); return o; };
   const calc = () => { try { const o = read(), v = verticalFov(o.fov, ASPECTS[o.aspect]); $('#calc').innerHTML = `<div><dt>Hipfire full turn</dt><dd>${cmText(cmHip(o))}</dd></div><div><dt>Mouse counts per turn</dt><dd>${num(counts360(o), 0)}</dd></div>${SCOPE_KEYS.map((k) => [k, SCOPES[k]]).map(([k, c]) => `<div><dt>${c.label} full turn</dt><dd>${c.known ? '' : 'about '}${cmText(cmAds(o, k))}</dd></div>`).join('')}<div><dt>1.0x against hipfire</dt><dd>${Math.round(adsRatio(o.ads['1'], '1', v, o.xfactor) * 100)}%</dd></div><div><dt>Horizontal FOV</dt><dd>${num(horizontalFov(v, ASPECTS[o.aspect]))}\u00b0</dd></div>`; $('#err').textContent = ''; } catch (e) { $('#err').textContent = e.message; } };
   $('#est').textContent = '1.0x and 2.5x use the zoom numbers Ubisoft published. It has not published the exact zoom of 3.5x and 8.0x, so their full-turn distance is an estimate. A slider at 50 still feels the same as hipfire on screen.';
-  form.oninput = calc; calc();
+  form.oninput = () => { formTouched = true; calc(); }; calc(); wirePresetCards(); if (jump === 'presets') $('#presets').scrollIntoView({ block: 'start' });
   $('#slide').onclick = async () => {
     const out = $('#dpiout'), b = $('#slide'), cm = LENGTHS[$('#len').value][1]; b.textContent = 'Slide, then click';
     try {
       const c = await slide(b, (n) => { out.textContent = `${Math.round(n).toLocaleString('en-US')} counts`; });
       if (c === null) out.textContent = 'Stopped. Click Start to try again.'; else if (c < 300) out.textContent = 'That was too short to measure. Slide the full length, then click.';
-      else { const r = dpiFrom(c, cm); out.innerHTML = `Measured ${Math.round(r.raw).toLocaleString('en-US')}, ${r.sure ? `so your mouse is set to <b>${r.dpi}</b>.` : 'which is not a usual setting. Try once more with a straight slide.'} <button type="button" class="btn small" id="usedpi">Use ${r.dpi}</button>`; $('#usedpi').onclick = () => { form.elements.dpi.value = r.dpi; calc(); toast(`DPI set to ${r.dpi}. Press Save to keep it.`); }; }
+      else { const r = dpiFrom(c, cm); out.innerHTML = `Measured ${Math.round(r.raw).toLocaleString('en-US')}, ${r.sure ? `so your mouse is set to <b>${r.dpi}</b>.` : 'which is not a usual setting. Try once more with a straight slide.'} <button type="button" class="btn small" id="usedpi">Use ${r.dpi}</button>`; $('#usedpi').onclick = () => { form.elements.dpi.value = r.dpi; formTouched = true; calc(); toast(`DPI set to ${r.dpi}. Press Save to keep it.`); }; }
     } catch (e) { out.textContent = e.message; } b.textContent = 'Start';
   };
-  const save = () => { try { const o = read(); if (!store.set({ ...o, isSet: true })) { $('#err').textContent = 'Your browser would not save this. Private windows can block saving.'; } return true; } catch (e) { $('#err').textContent = e.message; return false; } };
+  const save = () => { try { const o = read(); if (!store.set({ ...o, isSet: true })) { $('#err').textContent = 'Your browser would not save this. Private windows can block saving.'; return false; } formTouched = false; return true; } catch (e) { $('#err').textContent = e.message; return false; } };
   form.onsubmit = (e) => { e.preventDefault(); if (save()) { toast('Saved'); location.hash = '#/drills'; } }; $('#check').onclick = () => { if (save()) location.hash = '#/match'; };
-  const load = async (file) => { if (!file) return; const box = $('#notes'); try { ini = parseIni(await file.text()); for (const k of ['h', 'v', 'fov', 'mult', 'xfactor']) form.elements[k].value = ini[k]; for (const k in SCOPES) form.elements[`ads${k}`].value = ini.ads[k]; box.innerHTML = ['Loaded. Now check your DPI and aspect ratio.', ...ini.notes].map((n) => `<p class="note">${n}</p>`).join(''); if (ini.mult !== 0.02 || ini.xfactor !== 0.02) $('details').open = true; calc(); } catch (e) { box.innerHTML = '<p class="note"></p>'; box.firstChild.textContent = e.message; } };
+  const load = async (file) => { if (!file) return; const box = $('#notes'); try { ini = parseIni(await file.text()); for (const k of ['h', 'v', 'fov', 'mult', 'xfactor']) form.elements[k].value = ini[k]; for (const k in SCOPES) form.elements[`ads${k}`].value = ini.ads[k]; box.innerHTML = ['Loaded. Now check your DPI and aspect ratio.', ...ini.notes].map((n) => `<p class="note">${n}</p>`).join(''); if (ini.mult !== 0.02 || ini.xfactor !== 0.02) $('details:not(#dpi)').open = true; formTouched = true; calc(); } catch (e) { box.innerHTML = '<p class="note"></p>'; box.firstChild.textContent = e.message; } };
   $('#ini').onchange = (e) => load(e.target.files[0]); const drop = $('#drop'); drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); }; drop.ondragleave = () => drop.classList.remove('over'); drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); load(e.dataTransfer.files[0]); };
 }
 
@@ -238,14 +262,75 @@ function progress() {
   const w = $('#wipe'); if (w) w.onclick = () => { if (w.dataset.sure) { store.wipe(); progress(); toast('Deleted'); } else { w.dataset.sure = 1; w.textContent = 'Click again to delete scores and settings'; } };
 }
 
-const PAGES = { '': home, drills, recoil, finder, pros, settings, match, progress };
+// ---- account -----------------------------------------------------------------------------------------
+const SYNC = { saved: 'Everything is saved to your account.', saving: 'Saving...', offline: 'No connection. Your scores are safe here and will be sent when it is back.', error: '' };
+const who = () => { const m = cloud.user?.user_metadata ?? {}; return m.custom_claims?.global_name || m.full_name || m.name || 'Player'; };
+/** Browser and system from the long text browsers send. */
+function device(a) { const b = /Edg\//.test(a) ? 'Edge' : /OPR\//.test(a) ? 'Opera' : /Firefox\//.test(a) ? 'Firefox' : /Chrome\//.test(a) ? 'Chrome' : /Safari\//.test(a) ? 'Safari' : 'A browser', o = /Windows/.test(a) ? 'Windows' : /Android/.test(a) ? 'Android' : /iPhone|iPad/.test(a) ? 'iPhone or iPad' : /Mac OS/.test(a) ? 'Mac' : /Linux/.test(a) ? 'Linux' : 'unknown system'; return `${b} on ${o}`; }
+const ago = (t) => { const m = Math.max(0, (Date.now() - new Date(t)) / 60000), f = new Intl.RelativeTimeFormat('en', { numeric: 'auto' }); return !Number.isFinite(m) ? '' : m < 2 ? 'just now' : m < 60 ? f.format(-Math.round(m), 'minute') : m < 1440 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day'); };
+const codeField = '<label class="code"><span>6-digit code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>';
+/** Runs a button's work once at a time and shows what went wrong next to it. */
+const act = (b, work) => { if (b) b.onclick = async () => { const err = $('#aerr'); if (b.disabled) return; b.disabled = true; if (err) err.textContent = ''; try { await work(b); } catch (e) { if (err) err.textContent = e.message; } finally { b.disabled = false; } }; };
+const sure = (b, text) => { if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = text; return false; };
+
+function account() {
+  if (!cloud.on) { show('<section class="wrap page"><h1>Accounts</h1><p class="lead">Sign-in is not open yet. Your scores and settings are saved in this browser.</p></section>'); return; }
+  const err = `<p class="err" id="aerr" role="alert">${esc(cloud.error)}</p>`;
+  if (cloud.state === 'loading') { show('<section class="wrap page"><h1>Signing you in</h1><p class="lead" role="status">One moment.</p></section>'); return; }
+  if (cloud.state === 'code') {
+    show(`<section class="wrap page narrow"><h1>Two-factor code</h1><p class="lead">Hi ${esc(who())}. Open your authenticator app and type the code for Sensroom.</p><form id="codef" class="card pad">${codeField}<p class="row"><button class="btn">Continue</button><button type="button" class="btn ghost" id="out">Cancel</button></p>${err}</form><p class="fine">Lost your phone? Use your second authenticator app if you added one. Otherwise ask for help in our <a data-discord>Discord</a>.</p></section>`);
+    wireCode($('#codef'), (c) => cloud.code(c)); act($('#out'), () => cloud.signOut()); $('[name=code]').focus(); return;
+  }
+  if (cloud.state !== 'in') {
+    show(`<section class="wrap page"><h1>Sign in</h1><p class="lead">Keep your scores, sensitivity and presets the same on every PC you play on.</p><div class="split"><div class="card pad"><h2>Welcome</h2><p>New here or coming back, it is the same button. Your account is made the first time.</p><p class="row">${cloud.ways.map(([id, n]) => `<button class="btn" data-way="${id}">Continue with ${n}</button>`).join('')}</p>${err}<p class="fine">We never see your password. ${cloud.ways.map(([, n]) => n).join(' and ')} confirms who you are. <a href="#/privacy">What we store</a></p></div><ul class="ticks"><li>What you played before signing in moves to your account.</li><li>Use as many PCs as you like, even at the same time. Scores are added together and never overwrite each other.</li><li>It keeps working with no internet and catches up later.</li><li>Turn on two-factor codes for extra safety.</li><li>You can play without an account. Everything then stays in this browser.</li></ul></div></section>`);
+    $$('[data-way]').forEach((b) => act(b, async () => { await cloud.signIn(b.dataset.way); await new Promise((ok) => setTimeout(ok, 4000)); })); return;
+  }
+  show(`<section class="wrap page"><h1>${esc(who())}</h1><p class="lead syncline" id="sync" role="status"></p>${err}
+  ${cloud.guestRuns ? `<div class="nextup" id="guestbox"><p>This browser also has ${cloud.guestRuns} ${cloud.guestRuns === 1 ? 'run' : 'runs'} from before you signed in. ${cloud.guestRuns === 1 ? 'Is it' : 'Are they'} yours?</p><button class="btn small" id="gadd">Add to my account</button><button class="btn ghost small" id="gskip">Not mine</button></div>` : ''}
+  <div class="grid twoup"><article class="card pad"><h2>Two-factor codes</h2><div id="mfa"><p class="fine">Loading...</p></div></article>
+  <article class="card pad"><h2>Where you are signed in</h2><div id="places"><p class="fine">Loading...</p></div></article>
+  <article class="card pad"><h2>This computer</h2><div class="checks"><label><input type="checkbox" id="own" ${store.separate ? 'checked' : ''}> Keep this computer's sensitivity separate</label></div><p class="fine">Turn this on if you use a different mouse or DPI here. Scores and presets still sync.</p><p class="row"><button class="btn ghost" id="out">Sign out</button></p><p class="fine">Signing out removes your data from this browser. It stays in your account.</p></article>
+  <article class="card pad"><h2>Your data</h2><p>Download a copy of everything, or delete your account for good.</p><p class="row"><button class="btn ghost" id="save">Download my data</button><button class="btn ghost" id="del">Delete account</button></p><div id="delbox"></div><p class="fine"><a href="#/privacy">What we store</a></p></article></div></section>`);
+  syncLine(); mfaBox(); placesBox();
+  if ($('#gadd')) { $('#gadd').onclick = () => { cloud.addGuest(); toast('Added to your account'); }; $('#gskip').onclick = () => cloud.skipGuest(); }
+  $('#own').onchange = (e) => { store.setSeparate(e.target.checked); toast(e.target.checked ? 'This computer now keeps its own sensitivity' : 'This computer now uses your account\'s sensitivity'); };
+  act($('#out'), async (b) => { if (!(await cloud.signOut('local', !!b.dataset.sure))) { sure(b, 'Sign out and lose them'); throw new Error('Some scores have not reached your account yet. Connect to the internet and try again, or sign out and lose them.'); } toast('Signed out'); });
+  act($('#save'), async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ name: who(), email: cloud.user.email ?? null, ...store.doc() }, null, 2)], { type: 'application/json' })); a.download = 'sensroom-data.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+  $('#del').onclick = () => { $('#delbox').innerHTML = '<form id="delf"><p>This deletes your scores, presets, settings and account on every PC. It cannot be undone.</p><label><span>Type DELETE to confirm</span><input name="word" autocomplete="off" required></label><p class="row"><button class="btn">Delete my account</button><button type="button" class="btn ghost" id="keep">Keep it</button></p><p class="err" role="alert"></p></form>'; const f = $('#delf'); f.elements.word.focus(); $('#keep').onclick = () => { $('#delbox').innerHTML = ''; }; f.onsubmit = async (e) => { e.preventDefault(); const say = $('.err', f); if (f.elements.word.value.trim() !== 'DELETE') { say.textContent = 'Type DELETE in capital letters.'; return; } try { await cloud.remove(); toast('Your account is deleted'); } catch (x) { say.textContent = x.message; } }; };
+}
+function syncLine() { const e = $('#sync'); if (e) { e.textContent = cloud.sync === 'error' ? cloud.error : SYNC[cloud.sync]; e.dataset.s = cloud.sync; } }
+function wireCode(f, work) { const i = f.elements.code; i.oninput = () => { i.value = i.value.replace(/\D/g, ''); if (i.value.length === 6) f.requestSubmit(); }; f.onsubmit = async (e) => { e.preventDefault(); const say = $('.err', f); if (i.readOnly) return; if (!/^\d{6}$/.test(i.value)) { say.textContent = 'The code is 6 digits.'; return; } i.readOnly = true; say.textContent = ''; try { await work(i.value); } catch (x) { say.textContent = x.message; i.value = ''; } finally { i.readOnly = false; if (i.isConnected) i.focus(); } }; }
+async function mfaBox() {
+  const box = $('#mfa'); let list; try { list = (await cloud.factors()).filter((f) => f.status === 'verified'); } catch { if (box.isConnected) box.innerHTML = '<p class="fine">Could not load. Check your connection.</p>'; return; } if (!box.isConnected) return;
+  box.innerHTML = `${list.length ? `<p><span class="tag hot">On</span> Signing in also needs a code from your phone.</p><ul class="rows">${list.map((f) => `<li><span>Authenticator app, added ${new Date(f.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span><button class="btn ghost small" data-drop="${esc(f.id)}">Remove</button></li>`).join('')}</ul>${list.length < 2 ? '<p class="fine">Add a second app on another device. It is your way back in if you lose this phone.</p>' : ''}` : '<p>Add a 6-digit code from an app on your phone, such as Google Authenticator, Microsoft Authenticator or Authy. Even someone who gets into your Discord cannot open your account without it.</p>'}<p class="row"><button class="btn${list.length ? ' ghost' : ''}" id="addf">${list.length ? 'Add another app' : 'Turn on two-factor'}</button></p><p class="err" role="alert"></p>`;
+  const say = (x) => ($('.err', box).textContent = x);
+  $$('[data-drop]', box).forEach((b) => (b.onclick = async () => { if (!sure(b, list.length > 1 ? 'Remove this app?' : 'Turn two-factor off?')) return; b.disabled = true; try { await cloud.dropFactor(b.dataset.drop); mfaBox(); toast('Removed'); } catch (e) { say(e.message); b.disabled = false; } }));
+  $('#addf').onclick = async (e) => { e.target.disabled = true; try { const f = await cloud.addFactor(); if (!box.isConnected) return; box.innerHTML = `<ol class="how"><li>Open your authenticator app and scan this.</li><li>Type the 6 digits it shows.</li></ol><div class="qr"><img alt="Code to scan with your authenticator app" width="180" height="180"><p class="fine">Cannot scan? Type this key into the app:<br><code></code></p></div><form>${codeField}<p class="row"><button class="btn">Turn on</button><button type="button" class="btn ghost" id="nof">Cancel</button></p><p class="err" role="alert"></p></form>`; $('img', box).src = f.qr; $('code', box).textContent = f.secret.match(/.{1,4}/g).join(' '); const form = $('form', box); wireCode(form, async (c) => { await cloud.code(c, f.id); toast('Two-factor is on'); mfaBox(); placesBox(); }); form.elements.code.focus(); $('#nof').onclick = () => mfaBox(); } catch (x) { say(x.message); e.target.disabled = false; } };
+}
+async function placesBox() {
+  const box = $('#places'); let list; try { list = await cloud.places(); } catch { if (box?.isConnected) box.innerHTML = '<p class="fine">Could not load. Check your connection.</p>'; return; } if (!box?.isConnected) return;
+  box.innerHTML = `<ul class="rows">${list.map((p) => `<li><span><b>${device(p.agent)}</b><br>${p.here ? 'This browser' : `Last used ${ago(p.used)}`}</span>${p.here ? '' : `<button class="btn ghost small" data-end="${esc(p.id)}">Sign out</button>`}</li>`).join('')}</ul>${list.length > 1 ? '<p class="row"><button class="btn ghost" id="others">Sign out everywhere else</button></p>' : ''}<p class="fine">See one you do not know? Sign it out and change your Discord password.</p><p class="err" role="alert"></p>`;
+  const run = (b, work) => (b.onclick = async () => { b.disabled = true; try { await work(); toast('Signed out'); placesBox(); } catch (e) { $('.err', box).textContent = e.message; b.disabled = false; } });
+  $$('[data-end]', box).forEach((b) => run(b, () => cloud.endPlace(b.dataset.end))); if ($('#others')) run($('#others'), () => cloud.signOut('others'));
+}
+function privacy() {
+  show(`<section class="wrap page narrow"><h1>What we store</h1><p class="lead">As little as possible, and never for sale.</p><h2>Without an account</h2><p>Your scores, sensitivity and presets stay in this browser. Nothing is sent to us.</p><h2>With an account</h2><ul class="ticks"><li>Your scores, sensitivity settings, finder results and presets.</li><li>From Discord: your account number, name, picture link and email address. We never get your password, messages or server list.</li><li>When and with which browser you signed in, so you can spot someone else.</li></ul><p>It is kept by Supabase, the company that runs our database, and used only to sign you in and sync your data. We show no ads and do not track you around the web.</p><h2>Your choices</h2><p>On your <a href="#/account">account page</a> you can download everything or delete it all at once. You need to be old enough to have a Discord account where you live.</p><h2>Other services</h2><p>The page loads its font from Google and two code libraries from jsDelivr. Like any website, they can see the address of the computer asking. Questions? Ask in our <a data-discord>Discord</a>.</p></section>`);
+}
+
+const PAGES = { '': home, drills, recoil, finder, pros, settings, match, progress, account, privacy };
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'); let pick = ''; try { pick = decodeURIComponent(query ?? ''); } catch { /* badly encoded link: show everyone */ }
-  live?.close(); live = null; stage.hidden = true; document.body.classList.remove('playing');
+  page = path; live?.close(); live = null; stage.hidden = true; document.body.classList.remove('playing');
   (PAGES[path] ?? home)(pick); document.querySelectorAll('nav a').forEach((a) => (a.getAttribute('href') === `#/${path === 'recoil' ? 'drills' : path}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const h = $('h1')?.textContent; document.title = path && h ? `${h} | Sensroom` : 'Sensroom | Rainbow Six Siege aim training and sensitivity finder';
 }
+/** Draws the page again after data changed underneath it, unless the player is in a drill or typing. */
+function redraw() { if (live || main.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]), select:not([data-preset])') || (page === 'settings' && formTouched) || $('.results')) return; level = store.settings.level; const y = scrollY; route(); scrollTo(0, y); }
+function accountLink() { const a = document.getElementById('account'); a.hidden = !cloud.on; document.querySelectorAll('[data-cloud]').forEach((e) => (e.hidden = !cloud.on)); a.textContent = cloud.state === 'in' ? who().slice(0, 16) : cloud.state === 'code' ? 'Enter code' : 'Sign in'; a.dataset.s = cloud.state === 'in' ? cloud.sync : ''; a.title = cloud.state === 'in' ? SYNC[cloud.sync] || cloud.error : ''; }
+let was = '';
+cloud.hold = () => !!live; cloud.watch(() => { accountLink(); const now = `${cloud.state}${cloud.user?.id}${cloud.guestRuns}${cloud.state === 'in' ? '' : cloud.error}`; if (page === 'account') { if (now !== was && !live) { route(); } else { syncLine(); } } was = now; });
+store.watch((from) => { if (from !== 'here' && page !== 'account') redraw(); });
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
 if (totalSeconds() !== 600) console.error('The finder is not 10 minutes long:', totalSeconds());
-route();
-Object.assign(window, { __sensroom: { get live() { return live; }, store } });
+route(); accountLink(); cloud.start();
+Object.assign(window, { __sensroom: { get live() { return live; }, store, cloud } });

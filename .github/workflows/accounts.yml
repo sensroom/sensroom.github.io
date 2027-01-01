@@ -1,0 +1,17 @@
+# Twice a week: is the account service answering? GitHub emails the owner if it is not.
+name: Accounts check
+on:
+  schedule: [{ cron: '17 9 * * 1,4' }]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          page=$(curl -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/js/config.js")
+          url=$(printf '%s' "$page" | sed -n "s/.*url: '\([^']*\)'.*/\1/p"); key=$(printf '%s' "$page" | sed -n "s/.*key: '\([^']*\)'.*/\1/p")
+          if [ -z "$url" ]; then echo "Accounts are not open yet"; exit 0; fi
+          curl -fsS --retry 3 -X POST "$url/rest/v1/rpc/alive" -H "apikey: $key" -H 'Content-Type: application/json' -d '{}'
