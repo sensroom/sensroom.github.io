@@ -154,7 +154,7 @@ export const DRILLS = {
         step(dt) {
           kick.play(g, dt); if (g.firing && !held) kick.n = 0; held = g.firing; // every new press starts the pattern again
           wait -= dt; if (reload > 0) { reload -= dt; if (reload <= 0) { ammo = gun.mag; this.bullet = 0; d.trail.length = 0; d.move((rng() - 0.5) * dist * 0.5); } }
-          const spraying = g.firing && ammo > 0 && reload <= 0; if (!spraying) { kick.settle(g, dt); wait = Math.max(wait, 0); if (!kick.n && !reload) this.bullet = 0; }
+          const spraying = g.firing && ammo > 0 && reload <= 0; if (!spraying) { kick.settle(g); wait = Math.max(wait, 0); if (!kick.n && !reload) this.bullet = 0; }
           while (spraying && g.firing && wait <= 0 && ammo > 0) {
             const late = Math.min(-wait, dt); wait += rate; if (wait < -rate) wait = 0; ammo--; shots++; this.bullet = kick.n + 1; const p = g.on(d); if (p === 'head') { heads++; best = Math.max(best, ++run); } else { run = 0; if (p) body++; }
             this.fired = p ?? 'miss'; g.mark(-dist, p === 'head' ? COLORS.coral : p ? COLORS.blue : COLORS.white); kick.fire(g, late); if (!ammo) reload = 1.1;

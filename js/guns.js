@@ -86,31 +86,36 @@ export function stats(gun, att) {
   const side = all.slice(0, 30); return { up: y / n, pull: side.reduce((s, k) => s + k.mean, 0), random: 2 * Math.sqrt(side.reduce((s, k) => s + k.vari, 0)) };
 }
 
-/** How long one kick takes to play out. In Siege Season 4 footage each kick is a fast push that slows down, never a one-frame jump. */
-export const KICK_TIME = 0.07;
-const glide = (t) => 1 - (1 - Math.min(1, t / KICK_TIME)) ** 3;
-/** Seconds the view takes to come back down after the last bullet. Nearly every gun is 0.4. */
+/** How long one kick takes to play out, and how much of that it spends at full speed before easing off.
+ *  Measured from real 120 frames a second Siege footage of the 556XI (18 kicks), and the M4 at 60 fits it too. */
+export const KICK_TIME = 0.085;
+const STEADY = 0.45, PUSH = 2 / (1 + STEADY);
+const glide = (t) => { const u = Math.min(1, t / KICK_TIME); return u < STEADY ? PUSH * u : 1 - (PUSH * (1 - u) ** 2) / (2 * (1 - STEADY)); };
+/** The view holds still this long after the last bullet, then comes back down at an even speed. Same footage. */
+export const HOLD = 0.14;
+/** Seconds the way back down takes. Nearly every gun is 0.4. */
 const RETURN = { scorpion: 0.55, ump: 0.25 };
 
 /** Glides a gun's kicks into the player's view as it fires, and lets the view settle back after the burst. */
 export class Recoil {
-  constructor(gun, att, rng) { Object.assign(this, { gun, rng, list: kicks(gun, att), n: 0, debt: 0, idle: 0, moving: [], back: null }); }
+  constructor(gun, att, rng) { Object.assign(this, { gun, rng, list: kicks(gun, att), n: 0, debt: 0, since: 0, moving: [], back: null }); }
   /** One bullet. `late` is how long ago it really left the gun, so the kick looks the same at any frame rate. */
   fire(range, late = 0) {
     const R = Math.PI / 180, rest = range.pitch + this.moving.reduce((s, m) => s + m.up * (1 - m.done), 0); if (!this.n) { this.floor = rest; this.debt = 0; }
     const k = this.list[Math.min(this.n, this.list.length - 1)], up = Math.max(0, Math.min(k.up * R, this.floor + CAP * R - rest));
-    this.moving.push({ up, side: -draw(k, this.n, this.rng()) * R, t: 0, done: 0 }); this.debt += up; this.n++; this.idle = 0; this.back = null; this.play(range, late, this.moving.slice(-1));
+    this.moving.push({ up, side: -draw(k, this.n, this.rng()) * R, t: 0, done: 0 }); this.debt += up; this.n++; this.since = 0; this.back = null; this.play(range, late, this.moving.slice(-1));
   }
   /** Moves the view along every kick still playing. Call once a frame. */
   play(range, dt, list = this.moving) {
+    this.since += dt;
     for (const m of list) { m.t += dt; const f = glide(m.t), d = f - m.done; m.done = f; range.pitch += m.up * d; range.yaw += m.side * d; }
     this.moving = this.moving.filter((m) => m.done < 1);
   }
-  /** After the last bullet the climb you did not pull down comes back by itself. */
-  settle(range, dt) {
-    if (!this.n) return; const all = RETURN[this.gun.id] ?? 0.4;
+  /** After the last bullet the climb you did not pull down comes back by itself. Call every frame you are not firing, after play. */
+  settle(range) {
+    if (!this.n || this.since < HOLD) return; const all = RETURN[this.gun.id] ?? 0.4;
     if (!this.back) this.back = { all: Math.max(0, Math.min(this.debt, range.pitch + this.moving.reduce((s, m) => s + m.up * (1 - m.done), 0) - this.floor)), done: 0 };
-    this.idle = Math.min(all, this.idle + dt); const u = this.idle / all, f = u * u * (3 - 2 * u); range.pitch -= this.back.all * (f - this.back.done); this.back.done = f; if (u >= 1) this.n = 0;
+    const u = Math.min(1, (this.since - HOLD) / all); range.pitch -= this.back.all * (u - this.back.done); this.back.done = u; if (u >= 1) this.n = 0;
   }
 }
 
