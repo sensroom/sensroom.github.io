@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Sensitivity tests</title><pre id="o"></pre>
+<script type="module">
+import * as S from '../js/sens.js';
+const out = []; let bad = 0;
+const near = (name, got, want, tol) => { const ok = Math.abs(got - want) <= tol; if (!ok) bad++; out.push(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${(+got).toFixed(5)} (want ${want} +-${tol})`); };
+const base = { ...S.DEFAULTS, ads: { ...S.DEFAULTS.ads } };
+const d = (r) => r * 180 / Math.PI;
+
+// Yaw constant and distance
+near('degrees per count, slider 1', d(S.hipRad(1)), 0.00572957795, 1e-10);
+near('400 dpi / 10 sens cm per 360', S.cmHip({ ...base, dpi: 400, h: 10 }), 39.898, 0.001);
+near('multiplier 0.002 at 60 = default at 6', S.hipRad(60, 0.002), S.hipRad(6, 0.02), 1e-15);
+
+// Ubisoft's own worked example: 16:9, FOV 60, horizontal 91.49, old ADS 30 on 1.0x becomes 20
+near('Ubisoft example horizontal FOV', S.horizontalFov(60, 16 / 9), 91.49, 0.01);
+const oldToNew = (old, mult, m, V) => old * mult / (Math.tan(m * V * Math.PI / 360) / Math.tan(V * Math.PI / 360));
+near('Ubisoft example new ADS', Math.round(oldToNew(30, 0.6, 0.9, 60)), 20, 0);
+
+// Visuomotor neutral: at 50, one count moves the picture the same distance on screen, scoped or not
+for (const k of Object.keys(S.SCOPES)) {
+  const hip = S.radPerCount(base).x / Math.tan(45 * Math.PI / 180);
+  const v = S.scopedFov(90, k);
+  near(`ADS 50 on ${k}x moves the picture like hipfire`, S.radPerCount(base, k).x / Math.tan(v * Math.PI / 360) / hip, 1, 1e-12);
+}
+// Real published slider sets that came from one old ADS value through Ubisoft's table
+const sets = [['UUNO', 60, 90, 42, 74], ['Doki', 35, 84, 24, 42], ['Canadian', 35, 90, 25, 43], ['Rexen', 45, 90, 32, 55]];
+for (const [n, old, V, one, two] of sets) {
+  near(`${n} 1.0x`, Math.round(old * 0.6 / S.adsRatio(1, '1', V, 1)), one, 0);
+  near(`${n} 2.5x`, Math.round(old * 0.42 / S.adsRatio(1, '2.5', V, 1)), two, 0);
+}
+// 150 degree cap only bites on very wide screens
+near('no cap at 16:9', S.verticalFov(90, 16 / 9), 90, 0);
+near('cap at 32:9 vertical 90 when wide enough', S.verticalFov(90, 4), 86.02, 0.05);
+// Round trips
+const f = S.sliderFor(39.898, 400); near('slider for 39.9cm at 400', f.slider, 10, 0);
+near('exact multiplier', S.cm360(S.hipRad(50, S.exactMultiplier(33.3, 800)), 800), 33.3, 1e-9);
+const ini = S.parseIni('MouseYawSensitivity=60\nMousePitchSensitivity=55\nMouseSensitivityMultiplierUnit=0.002000\nXFactorAiming=0.020000\nDefaultFOV=84.0\nADSMouseUseSpecific=1\nADSMouseSensitivity1x=37\nADSMouseSensitivity2xHalf=61\nADSMouseSensitivity4x=83\nADSMouseSensitivity8x=70\nRawInputMouseKeyboard=1');
+near('ini h', ini.h, 60, 0); near('ini v', ini.v, 55, 0); near('ini mult', ini.mult, 0.002, 0); near('ini 2.5x', ini.ads['2.5'], 61, 0); near('ini 8x', ini.ads['8'], 70, 0);
+let threw = false; try { S.parseIni('hello'); } catch { threw = true; } near('ini rejects junk', +threw, 1, 0);
+out.push(bad ? `${bad} FAILED` : 'ALL PASSED'); document.getElementById('o').textContent = out.join('\n'); window.__result = out.join('\n');
+</script>
