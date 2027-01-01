@@ -39,10 +39,45 @@ const ROWS = [
   ['alda', 'ALDA 5.56', 'Light machine gun', 900, 80, [-0.1, 0.45, 1.3], [[0, 1.75, -0.55, 0.55, 0, 1], [2, 1.75, -0.9, 0.9, 0, 1], [8, 2.0125, -1.4, 1.4, 0.0136, 1.3], [30, 2.275, -1.8, 1.8, 0.07, 1.5]]],
   ['smg11', 'SMG-11', 'Machine pistol', 1271, 16, [-0.2, 0.8, 1.7], [[0, 1.7, -0.2, 0.2, 0, 1], [4, 1.7, -2.35, 0.55, 0, 1], [6, 1.7, -2, 2, 0, 1]]],
   ['smg12', 'SMG-12', 'Machine pistol', 1273, 22, [0, 0.7, 1.7], [[0, 1.8, -0.25, 0.15, 0, 1], [3, 1.8, -2.1, 0.1, 0, 1], [12, 1.8, -2.3, 2.3, 0.0231, 1.3], [25, 2.34, -2.6, 2.6, 0, 1]]],
+  ['6p41', '6P41', 'Light machine gun', 680, 100, [-0.2, 0.325, 1.5], [[0, 2.15, -0.25, 0.75, 0, 1], [2, 2.15, -0.5, 0.8, 0.0063, 1.05], [10, 2.365, -0.75, 1.8, 0.0075, 1.15], [30, 2.58, -0.75, 2.75, 0.02, 2]]],
+  ['ak74', 'AK-74M', 'Assault rifle', 649, 40, [-0.05, 0.2, 1.8], [[0, 1.35, -0.2, 0.3, 0, 1], [3, 1.35, 0.618, 1.5, 0, 1], [12, 1.5525, -0.2, 2, 0.0056, 1.1], [30, 1.755, -2, 3.4, 0, 1]]],
+  ['ar33', 'AR33', 'Assault rifle', 748, 25, [-0.1, 0.3, 1.5], [[0, 1.5, -0.26, 0.28, 0, 1], [3, 1.5, -3.99, 4.1, 0, 1], [9, 1.725, -4.04, 4.15, 0, 1]]],
+  ['bearing9', 'Bearing 9', 'Machine pistol', 1098, 25, [-0.2, 0.8, 1.7], [[0, 1.7, -0.2, 0.2, 0, 1], [4, 1.7, -2.35, 0.55, 0, 1], [6, 1.7, -2, 2, 0, 1]]],
+  ['c75', 'C75 Auto', 'Machine pistol', 999, 26, [-0.125, 0.6, 1.4], [[0, 1.35, -0.4, 0.4, 0, 1], [2, 1.35, -1.25, 1.25, 0, 1], [6, 1.35, -3.2, 3.2, 0, 1]]],
+  ['c7e', 'C7E', 'Assault rifle', 799, 30, [-0.1, 0.3, 1.25], [[0, 2.1, -0.25, 0.26, 0, 1], [3, 2.1, -1, 1.6, 0, 1], [12, 2.415, -1.4, 2.3, 0.05, 1.25], [25, 2.73, -1.7, 2.6, 0.1, 2]]],
+  ['dp27', 'DP27', 'Light machine gun', 550, 70, [-0.2, 0.325, 1.2], [[0, 1.1, -0.5, 0.5, 0, 1], [2, 1.1, -0.82, 0.7, 0, 1], [8, 1.1, -1.1, 1.1, 0, 1], [16, 1.1, -1.42, 1.12, 0, 1]]],
+  ['g8', 'G8A1', 'Light machine gun', 851, 50, [-0.2, 0.325, 1.3], [[0, 1.6, -0.55, 0.55, 0, 1], [2, 1.6, -0.3, 1.2, 0, 1], [10, 1.76, 0, 1.85, 0.03, 1.6], [30, 1.92, 0, 2.2, 0.06, 1.5]]],
+  ['lmge', 'LMG-E', 'Light machine gun', 720, 150, [-0.2, 0.325, 1.3], [[0, 2.1, 0, 0.8, 0, 1], [2, 2.3, 0, 1.5, 0.0063, 1.05], [10, 2.53, -0.5, 2.2, 0.0075, 1.15], [30, 2.625, -0.5, 3.2, 0.02, 2]]],
+  ['m249', 'M249', 'Light machine gun', 650, 100, [-0.1, 0.1, 1.325], [[0, 1.5, -0.26, 0.26, 0, 1], [2, 1.5, -0.5, 1.2, 0, 1], [10, 1.725, -0.7, 1.6, 0.02, 1.4], [30, 1.95, -1, 2.1, 0.03, 1.5]]],
+  ['m249saw', 'M249 SAW', 'Light machine gun', 650, 60, [-0.1, 0.25, 1.2], [[0, 1.8, -0.55, 0.25, 0, 1], [2, 1.8, -1.25, 0.5, 0, 1], [10, 2.07, -1.7, 0.6, 0.02, 1.4], [30, 2.34, -2.5, 0.6, 0.03, 1.5]]],
+  ['mk17', 'MK17 CQB', 'Assault rifle', 584, 20, [-0.2, 0.5, 1.5], [[0, 1, -0.46, 0.46, 0, 1], [3, 1, -1.25, 0.25, 0, 1], [8, 1.15, -2.25, 0.95, 0, 1]]],
+  ['para', 'PARA-308', 'Assault rifle', 649, 30, [-0.15, 0.3, 1.2], [[0, 1.7, -0.26, 0.26, 0, 1], [3, 1.7, -2.2, 2.23, 0.0167, 1.1], [9, 1.955, -1.94, 2.4, 0.0182, 1.2], [20, 2.21, -1.94, 2.9, 0, 1]]],
+  ['pcx33', 'PCX-33', 'Assault rifle', 744, 31, [-0.1, 0.3, 1.2], [[0, 1.5, -0.26, 0.28, 0, 1], [3, 1.5, -3.99, 4.1, 0, 1], [9, 1.725, -4.04, 4.15, 0, 1]]],
+  ['pof9', 'POF-9', 'Assault rifle', 739, 50, [0, 0.6, 1.3], [[0, 1.5, -0.48, -0.42, 0, 1], [2, 1.5, -0.81, 0.6, 0, 1], [10, 1.5, -1, 1.25, 0.02, 1.3], [25, 1.725, -1.5, 2, 0.03, 1.4]]],
+  ['reapermk2', 'Reaper MK2', 'Machine pistol', 764, 33, [0.1, 0.9, 1.5], [[0, 1.53, -0.33, 0.53, 0, 1], [3, 1.53, 0, 2.5, 0.1, 1.1], [10, 2, -0.5, 3.5, 0.1, 1.5], [25, 2.2, -2.5, 4, 0.1, 2]]],
+  ['aug-a3', 'AUG A3', 'Submachine gun', 699, 31, [-0.1, 0.3, 1.7], [[0, 1.63, -0.2, 0.2, 0, 1], [3, 1.63, -0.65, 0.5, 0, 1], [12, 1.8745, -1.5, 1.2, 0.0192, 1.25], [25, 2.119, -1.8, 1.4, 0, 1]]],
+  ['c1', '9mm C1', 'Submachine gun', 575, 34, [-0.1, 0.275, 1.35], [[0, 1.42, -0.1, 0.1, 0, 1], [3, 1.42, -0.9, 0.4, 0, 1], [25, 1.633, -0.9, 1, 0, 1]]],
+  ['fmg9', 'FMG-9', 'Submachine gun', 799, 30, [-0.1, 0.25, 1.25], [[0, 1.75, -0.28, 0.28, 0, 1], [3, 1.5, -1.2, 0.9, 0, 1], [10, 1.725, -2, 1.8, 0.01, 1.15], [25, 2.1, -2.3, 2, 0, 1]]],
+  ['m12', 'M12', 'Submachine gun', 550, 30, [-0.1, 0.275, 1.2], [[0, 1.3, -0.1, 0.1, 0, 1], [3, 1.3, -0.7, 1.5, 0, 1], [25, 1.495, -0.7, 2, 0, 1]]],
+  ['mp5k', 'MP5K', 'Submachine gun', 799, 30, [-0.1, 0.25, 1.4], [[0, 1.55, -0.26, 0.26, 0, 1], [3, 1.55, -0.85, 0.85, 0, 1], [12, 1.7825, -1.2, 1.5, 0.0192, 1.25], [25, 2.015, -1.2, 2, 0, 1]]],
+  ['mp5sd', 'MP5SD', 'Submachine gun', 800, 30, [-0.1, 0.25, 1.4], [[0, 1.56, -0.28, 0.26, 0, 1], [3, 1.56, -0.9, 1.95, 0, 1], [10, 1.794, -1.05, 1.75, 0.0133, 1.2], [25, 2.028, -1.05, 2.25, 0, 1]]],
+  ['p10-roni', 'P10 RONI', 'Submachine gun', 979, 15, [-0.09, 0.4, 1.3], [[0, 1.45, -0.28, 0.28, 0, 1], [3, 1.45, -1, 0.2, 0, 1], [10, 1.6675, -1.8, 0.5, 0, 1]]],
+  ['pdw9', 'PDW9', 'Submachine gun', 799, 50, [-0.15, 0.3, 1.4], [[0, 1.55, -0.28, 0.28, 0, 1], [3, 1.55, -0.9, 0.99, 0, 1], [8, 1.7825, -2, 2.24, 0.0118, 1.2], [25, 2.015, -2.3, 2.54, 0, 1]]],
+  ['spsmg9', 'SPSMG9', 'Machine pistol', 980, 20, [-0.1, 0.6, 1.7], [[0, 1, -0.28, 0.26, 0, 1], [3, 1, -0.7, 0.7, 0, 1], [6, 1, -3.3, 3.3, 0, 1]]],
+  ['t95', 'T-95 LSW', 'Light machine gun', 650, 80, [-0.2, 0.325, 1.35], [[0, 1.85, -0.55, 0.55, 0, 1], [2, 1.85, -0.7, 0.7, 0, 1], [8, 2.1275, -1.3, 1.3, 0.0091, 1.2], [30, 2.405, -2, 1.8, 0.075, 2]]],
+  ['uzk50gi', 'UZK50GI', 'Submachine gun', 700, 22, [-0.1, 0.25, 1.2], [[0, 2, -0.28, 0.28, 0, 1], [3, 2, -1.51, 1.5, 0, 1], [10, 2.3, -2.8, 2, 0, 1]]],
+  ['xk23', 'XK23', 'Assault rifle', 675, 35, [-0.1, 0.3, 1.25], [[0, 1.6, -0.3, 0.2, 0, 1], [1, 1.6, -1.4, 0, 0.0091, 1.1], [12, 1.7, -2, 0.575, 0.0111, 1.2], [30, 1.8, -2.9, 0.7, 0, 1]]],
+  ['mbz19', 'MBZ-19', 'Submachine gun', 750, 64, [-0.1, 0.15, 1.3], [[0, 1.9, -0.28, 0.31, 0, 1], [3, 1.9, -0.7, 1.7, 0, 1], [10, 2.185, -1, 2, 0.011, 1.2], [25, 2.375, -1.34, 3.5, 0.01, 1.2]]],
 ];
 export const GUNS = Object.fromEntries(ROWS.map(([id, name, type, rpm, mag, first, stages]) => [id, { id, name, type, rpm, mag, first, stages }]));
 export const BARRELS = { none: { name: 'No barrel' }, flash: { name: 'Flash hider', up: 0.85 }, comp: { name: 'Compensator', side: 0.65 }, brake: { name: 'Muzzle brake', first: 0.5 } };
 export const GRIPS = { none: { name: 'No vertical grip' }, vertical: { name: 'Vertical grip', up: 0.8 } };
+
+/** Guns that cannot take these in Siege. Same source. */
+const NO_BARREL = ['c75', 'dp27', 'mp5sd', 'smg12'], NO_GRIP = ['auga2', 'bearing9', 'c75', 'c8', 'dp27', 'fmg9', 'mbz19', 'mp5k', 'mp7', 'p90', 'reapermk2', 'spsmg9'];
+export const canBarrel = (id) => !NO_BARREL.includes(id), canGrip = (id) => !NO_GRIP.includes(id);
+/** The attachments a gun really ends up with when this is picked. */
+export const fitted = (id, { barrel, grip }) => ({ barrel: canBarrel(id) ? barrel : 'none', grip: canGrip(id) ? grip : 'none' });
 
 /** Limits of every kick in one magazine: how far up, and the furthest it can go left and right. */
 export function kicks(gun, { barrel = 'none', grip = 'none' } = {}, rounds = gun.mag) {
@@ -94,7 +129,8 @@ const glide = (t) => { const u = Math.min(1, t / KICK_TIME); return u < STEADY ?
 /** The view holds still this long after the last bullet, then comes back down at an even speed. Same footage. */
 export const HOLD = 0.14;
 /** Seconds the way back down takes. Nearly every gun is 0.4. */
-const RETURN = { scorpion: 0.55, ump: 0.25 };
+const RETURN = { scorpion: 0.55, ump: 0.25, c1: 0.25, m12: 0.25 };
+const backTime = (id, shots) => (id === 'reapermk2' && shots <= 3 ? 0.3 : RETURN[id] ?? 0.4);
 
 /** Glides a gun's kicks into the player's view as it fires, and lets the view settle back after the burst. */
 export class Recoil {
@@ -113,7 +149,7 @@ export class Recoil {
   }
   /** After the last bullet the climb you did not pull down comes back by itself. Call every frame you are not firing, after play. */
   settle(range) {
-    if (!this.n || this.since < HOLD) return; const all = RETURN[this.gun.id] ?? 0.4;
+    if (!this.n || this.since < HOLD) return; const all = backTime(this.gun.id, this.n);
     if (!this.back) this.back = { all: Math.max(0, Math.min(this.debt, range.pitch + this.moving.reduce((s, m) => s + m.up * (1 - m.done), 0) - this.floor)), done: 0 };
     const u = Math.min(1, (this.since - HOLD) / all); range.pitch -= this.back.all * (u - this.back.done); this.back.done = u; if (u >= 1) this.n = 0;
   }

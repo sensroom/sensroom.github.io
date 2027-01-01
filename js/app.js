@@ -4,7 +4,7 @@ import { Finder, PLAN, block, settingsFor, totalSeconds } from './finder.js';
 import { CHECKED, PROS } from './pros.js';
 import { cleanName, store, streak } from './store.js';
 import { cloud } from './cloud.js';
-import { BARRELS, GRIPS, GUNS, GUNS_SOURCE, howTo, patternSvg, spray, stats } from './guns.js';
+import { BARRELS, GRIPS, GUNS, GUNS_SOURCE, canBarrel, canGrip, fitted, howTo, patternSvg, spray, stats } from './guns.js';
 import { CAPS, rankOf, rate } from './rating.js';
 import { Session } from './play.js';
 import { LENGTHS, dpiFrom, slide } from './dpi.js';
@@ -34,7 +34,7 @@ function open(opts) {
   try { live = new Session(stage, { ...store.settings, ads: { ...store.settings.ads } }, { ...opts, done: end(opts.done), quit: end(opts.quit) }); } catch (e) { console.error(e); end()(); toast('Your browser could not start 3D graphics. Turn on hardware acceleration and reload.'); return; }
   live.go();
 }
-const setupFor = (id) => { const { gun, barrel, grip } = store.settings; return id === 'recoil' ? { gun: GUNS[gun] ? gun : 'r4c', barrel, grip } : undefined; };
+const setupFor = (id) => { if (id !== 'recoil') return; const s = store.settings, gun = GUNS[s.gun] ? s.gun : 'r4c'; return { gun, ...fitted(gun, s) }; };
 function drillItem(id, lvl, secs) {
   const d = DRILLS[id], setup = setupFor(id), name = setup ? `${d.name}, ${GUNS[setup.gun].name}` : d.name;
   return { id, level: lvl, setup, name, secs: secs ?? d.secs, brief: { ...d.brief, picture: setup ? patternSvg(GUNS[setup.gun], setup, { w: 300, h: 400 }) : '' }, create: (g, rng) => d.create(g, lvl, rng, setup) };
@@ -124,16 +124,19 @@ function drills() {
 function recoil() {
   const su = setupFor('recoil'), gun = GUNS[su.gun], s = store.settings, n = stats(gun, su), types = [...new Set(Object.values(GUNS).map((g) => g.type))], best = store.best('recoil', level, su);
   const ten = spray(gun, su)[Math.min(10, gun.mag - 1)].y, cm = s.isSet ? ((ten * Math.PI) / 180 / adsRad(s).y / s.dpi) * 2.54 : 0, side = n.pull > 0 ? 'right' : 'left';
-  const pick = (name, list, now) => `<div><span class="lab">${name}</span><div class="seg" role="group" aria-label="${name}">${Object.entries(list).map(([k, v]) => `<button aria-pressed="${k === now}" data-set="${name.toLowerCase()}:${k}">${v.name}</button>`).join('')}</div></div>`;
-  show(`<section class="wrap page"><h1>Recoil</h1><p class="lead">Pick the gun you play, learn where it kicks, then hold it on a head.</p><div class="gunroom"><div class="guns">${types.map((t) => `<h2>${t}s</h2><div>${Object.values(GUNS).filter((g) => g.type === t).map((g) => `<button class="gun" aria-pressed="${g.id === gun.id}" data-gun="${g.id}">${g.name}</button>`).join('')}</div>`).join('')}</div>
+  const pick = (name, list, now, can) => `<div><span class="lab">${name}${can ? '' : `. The ${gun.name} cannot take one in Siege.`}</span><div class="seg" role="group" aria-label="${name}">${Object.entries(list).map(([k, v]) => `<button aria-pressed="${k === now}" data-set="${name.toLowerCase()}:${k}"${can || k === 'none' ? '' : ' disabled'}>${v.name}</button>`).join('')}</div></div>`;
+  show(`<section class="wrap page"><h1>Recoil</h1><p class="lead">Pick the gun you play, learn where it kicks, then hold it on a head.</p><div class="gunroom"><div class="guns"><input type="search" id="findgun" placeholder="Find a gun" aria-label="Find a gun" autocomplete="off" spellcheck="false"><p class="fine" id="nogun" hidden>No gun by that name. Only guns that fire while you hold the button are here.</p><div class="gunlist">${types.map((t) => `<section><h2>${t}s</h2><div>${Object.values(GUNS).filter((g) => g.type === t).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map((g) => `<button class="gun" aria-pressed="${g.id === gun.id}" data-gun="${g.id}">${g.name}</button>`).join('')}</div></section>`).join('')}</div></div>
   <article class="card pad gunfacts"><div><h2>${gun.name}</h2><p class="fine">${gun.type}, ${gun.rpm} rounds a minute, ${gun.mag} in the magazine.</p><h3>How to control it</h3><ol class="pulls">${howTo(gun, su).map((r) => `<li><b>${r.from === r.to ? `Bullet ${r.from}` : `Bullets ${r.from} to ${r.to}`}</b> Pull ${r.text}.</li>`).join('')}</ol>${s.isSet ? `<p>At your sensitivity in a 1.0x, the first ten bullets take about <b>${cmText(cm)}</b> of mouse straight down.</p>` : ''}
   <dl class="more"><div><dt>Climb per bullet</dt><dd>${n.up.toFixed(2)}\u00b0</dd></div><div><dt>Average drift over the magazine</dt><dd>${Math.abs(n.pull) < 0.5 ? 'None' : `${Math.abs(n.pull).toFixed(1)}\u00b0 ${side}`}</dd></div><div><dt>Random, either side</dt><dd>${n.random.toFixed(1)}\u00b0</dd></div></dl>
-  ${pick('Barrel', BARRELS, su.barrel)}${pick('Grip', GRIPS, su.grip)}<p class="fine">Pick what your gun has on in Siege, because a bare gun kicks much harder. Not every gun can take every attachment.</p>
+  ${pick('Barrel', BARRELS, su.barrel, canBarrel(gun.id))}${pick('Grip', GRIPS, su.grip, canGrip(gun.id))}<p class="fine">Pick what your gun has on in Siege, because a bare gun kicks much harder.</p>
   <span class="lab">Level sets how far away the target is</span><p class="row">${levelPicker()}</p><p class="row"><button class="btn" id="fire">Practice the ${gun.name}</button>${best ? `<span class="fine">Best ${rate('recoil', level, best, su).mark.toFixed(1)} out of 10</span>` : ''}</p></div>
   <figure>${patternSvg(gun, su)}<figcaption>Every kick added up, for the ${gun.mag > 30 ? 'first 30 bullets' : 'whole magazine'}. Move your mouse the opposite way. If you never pull down, Siege stops the climb at 30\u00b0.</figcaption></figure></article></div>
   <h2>Why it is never exactly the same</h2><p>Siege adds a random sideways kick to every bullet. The dots are the average path, and that part you can learn. The shaded band is the random part, where 19 of 20 sprays land. Nobody can memorize it, so you correct it by eye.</p>
   <p class="fine">Recoil numbers come from <a href="${GUNS_SOURCE.url}" target="_blank" rel="noopener">${GUNS_SOURCE.name}</a>, a fan site that reads them from the game files. Checked for ${GUNS_SOURCE.checked}. Mouse and keyboard only.</p></section>`); wire();
-  const again = (patch, focus) => { store.set(patch); const y = scrollY; recoil(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); };
+  const again = (patch, focus) => { store.set(patch); const y = scrollY, l = $('.gunlist').scrollTop; recoil(); scrollTo(0, y); $('.gunlist').scrollTop = l; $(focus)?.focus({ preventScroll: true }); };
+  const flat = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, ''), on = $('.gun[aria-pressed=true]'), list = $('.gunlist'); list.scrollTop = on.offsetTop - list.clientHeight / 2;
+  $('#findgun').oninput = (e) => { const q = flat(e.target.value); let any = false; $$('.gunlist section').forEach((c) => { let some = false; c.querySelectorAll('.gun').forEach((b) => { b.hidden = !flat(b.textContent).includes(q); some ||= !b.hidden; }); c.hidden = !some; any ||= some; }); $('#nogun').hidden = any; };
+  $('#findgun').onkeydown = (e) => { if (e.key === 'Enter') $('.gun:not([hidden])')?.click(); };
   $$('[data-gun]').forEach((b) => (b.onclick = () => again({ gun: b.dataset.gun }, `[data-gun="${b.dataset.gun}"]`))); $$('[data-set]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.set.split(':'); again({ [k]: v }, `[data-set="${b.dataset.set}"]`); })); $('#fire').onclick = () => playDrill('recoil');
 }
 
