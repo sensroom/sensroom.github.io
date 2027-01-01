@@ -8,7 +8,7 @@ export const RANKS = [[9, 'Champion'], [8, 'Diamond'], [6.9, 'Emerald'], [5.8, '
 const DEG = 180 / Math.PI;
 
 // ---- click drills: time per target grows with distance and shrinks with target size (Fitts' law) ----
-const PACE = { regular: { base: 0.27, slope: 0.15, acc: 0.82 }, champion: { base: 0.17, slope: 0.095, acc: 0.94 } };
+const PACE = { regular: { base: 0.27, slope: 0.15, acc: 0.82 }, champion: { base: 0.165, slope: 0.09, acc: 0.95 } };
 const clicks = ({ r, dist, away, secs }, l) => (p) => { const size = 2 * Math.atan(r[l] / dist) * DEG, took = p.base + p.slope * Math.log2(away / size + 1); return (secs / took) * 100 * (0.4 + 0.6 * p.acc); };
 const CLICK = { flick: { r: [0.5, 0.36, 0.24], dist: 11, away: 24, secs: 60 }, micro: { r: [0.2, 0.145, 0.1], dist: 11, away: 4, secs: 45 }, switch: { r: [0.46, 0.34, 0.24], dist: 11, away: 15, secs: 60 }, scoped: { r: [0.17, 0.12, 0.08], dist: 14, away: 6, secs: 45 } };
 
@@ -17,11 +17,11 @@ const perMinute = (live, pause, took, caught, head, miss) => (60 / (pause + caug
 const holdMinute = (cross, caught, head, early) => (60 / (2.1 + cross * (1 - caught / 2))) * caught * (head * 200 + (1 - head) * 120) - early * 40;
 const peekMinute = (cycle, shot, head) => (60 / cycle) * ((1 - shot) * (head * 200 + (1 - head) * 120) - shot * 120);
 const FIXED = {
-  tracking: [[5500, 8600], [4200, 7600], [2800, 6300]],
+  tracking: [[5500, 9300], [4200, 8500], [2800, 7300]],
   headlevel: [[perMinute(2.2, 1.05, 0.85, 0.92, 0.45, 0.4), perMinute(2.2, 1.05, 0.55, 0.99, 0.8, 0.1)], [perMinute(1.5, 1.05, 0.8, 0.78, 0.42, 0.5), perMinute(1.5, 1.05, 0.52, 0.97, 0.78, 0.12)], [perMinute(1.05, 1.05, 0.72, 0.58, 0.38, 0.5), perMinute(1.05, 1.05, 0.5, 0.92, 0.75, 0.15)]],
   hold: [[holdMinute(1.2, 0.8, 0.45, 1.5), holdMinute(1.2, 0.98, 0.8, 0.3)], [holdMinute(0.82, 0.6, 0.4, 1.5), holdMinute(0.82, 0.93, 0.75, 0.3)], [holdMinute(0.62, 0.42, 0.35, 2), holdMinute(0.62, 0.84, 0.7, 0.5)]],
   peek: [[peekMinute(2.0, 0.12, 0.5), peekMinute(1.55, 0.01, 0.85)], [peekMinute(1.95, 0.25, 0.45), peekMinute(1.5, 0.05, 0.82)], [peekMinute(1.85, 0.4, 0.42), peekMinute(1.45, 0.12, 0.78)]],
-  reaction: [[3200, 4050], [3200, 4050], [3200, 4050]], // 280 ms and 195 ms, mouse and monitor delay included
+  reaction: [[3200, 4250], [3200, 4250], [3200, 4250]], // 280 ms and 175 ms, mouse and monitor delay included
 };
 
 // ---- recoil: let a pretend player fight this gun's kick, so hard guns get fairer targets -------------
@@ -45,11 +45,16 @@ const cache = new Map();
 export function targets(id, l, setup) {
   const key = [id, l, setup?.gun, setup?.barrel, setup?.grip].join(); if (cache.has(key)) return cache.get(key);
   const out = id === 'recoil' ? [sprayScore(setup, l, HANDS.regular), sprayScore(setup, l, HANDS.champion)] : CLICK[id] ? [clicks(CLICK[id], l)(PACE.regular), clicks(CLICK[id], l)(PACE.champion)] : FIXED[id][l];
-  const t = { regular: Math.round(out[0] / 10) * 10, champion: Math.round(out[1] / 10) * 10 }; cache.set(key, t); return t;
+  const champion = out[1] * (['headlevel', 'hold', 'peek'].includes(id) ? 1.06 : 1);
+  const t = { regular: Math.round(out[0] / 10) * 10, champion: Math.round(champion / 10) * 10 }; cache.set(key, t); return t;
 }
+/** Small levels cannot prove a big rank. Easy stops at the top of Platinum, Medium at the top of Diamond, and only Hard goes all the way. */
+export const CAPS = [6.8, 8.9, 10];
+/** Each step towards Champion is longer than the one before it. */
+const CLIMB = 1.5;
 export const rankOf = (mark) => RANKS.find(([from]) => mark >= from)[1];
-/** { mark: 0 to 10, rank, regular, champion } */
+/** { mark: 0 to 10, rank, capped, top: the score that fills this level's bar, regular, champion } */
 export function rate(id, l, score, setup) {
-  const t = targets(id, l, setup), m = score <= t.regular ? (5 * score) / t.regular : 5 + (4 * (score - t.regular)) / (t.champion - t.regular);
-  const mark = Math.round(Math.max(0, Math.min(10, m)) * 10) / 10; return { mark, rank: rankOf(mark), ...t };
+  const t = targets(id, l, setup), x = (score - t.regular) / (t.champion - t.regular), m = x <= 0 ? (5 * score) / t.regular : x <= 1 ? 5 + 4 * x ** CLIMB : 9 + 4 * (x - 1);
+  const mark = Math.round(Math.max(0, Math.min(CAPS[l], m)) * 10) / 10; return { mark, rank: rankOf(mark), capped: m >= CAPS[l] && l < 2, top: l < 2 ? Math.round((t.regular + (t.champion - t.regular) * ((CAPS[l] - 5) / 4) ** (1 / CLIMB)) / 10) * 10 : t.champion, ...t };
 }

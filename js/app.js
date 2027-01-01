@@ -5,7 +5,7 @@ import { CHECKED, PROS } from './pros.js';
 import { cleanName, store, streak } from './store.js';
 import { cloud } from './cloud.js';
 import { BARRELS, GRIPS, GUNS, GUNS_SOURCE, howTo, patternSvg, spray, stats } from './guns.js';
-import { rankOf, rate } from './rating.js';
+import { CAPS, rankOf, rate } from './rating.js';
 import { Session } from './play.js';
 import { LENGTHS, dpiFrom, slide } from './dpi.js';
 import { Range } from './range.js';
@@ -43,16 +43,16 @@ function needSens(then) { if (store.settings.isSet) return then(); location.hash
 function playDrill(id) { needSens(() => open({ items: [drillItem(id, level)], done: (r) => finished(r, () => playDrill(id)), quit: route })); }
 function playWarmup(id) { needSens(() => open({ items: WARMUPS[id].list.map(([d, s]) => drillItem(d, level, s)), done: (r) => finished(r, () => playWarmup(id), WARMUPS[id].name), quit: route })); }
 
-/** Bar from 0 to 10 with the two comparison players marked. */
-const meter = (r) => `<div class="meter" role="img" aria-label="${r.mark.toFixed(1)} out of 10. A regular player gets about 5, a Champion about 9."><i style="width:${r.mark * 10}%"></i><span style="left:50%">Regular player <b>${r.regular.toLocaleString('en-US')}</b></span><span style="left:90%">Champion <b>${r.champion.toLocaleString('en-US')}</b></span></div>`;
+/** Bar from 0 to 10 with a regular player marked, and the best this level can show. */
+const meter = (r, lvl) => { const end = lvl < 2 ? [CAPS[lvl], `Top of ${LEVELS[lvl]}`] : [9, 'Champion']; return `<div class="meter" role="img" aria-label="${r.mark.toFixed(1)} out of 10. A regular player gets about 5. ${end[1]} is ${end[0]}."><i style="width:${r.mark * 10}%"></i><span style="left:50%">Regular player <b>${r.regular.toLocaleString('en-US')}</b></span><span style="left:${end[0] * 10}%">${end[1]} <b>${r.top.toLocaleString('en-US')}</b></span></div>`; };
 
 function finished(runs, again, title) {
   const saved = runs.map(({ item, result }) => { const best = store.best(item.id, item.level, item.setup); store.log({ id: item.id, level: item.level, setup: item.setup, score: result.score, hits: result.hits, shots: result.shots }); return { item, result, best, r: rate(item.id, item.level, result.score, item.setup) }; });
   const overall = saved.reduce((s, x) => s + x.r.mark, 0) / saved.length, only = saved.length === 1 && saved[0].item;
   show(`<section class="wrap results"><h1>${title ? `${title}: done` : saved[0].item.name}</h1><p class="lead">${streak(store.history)} day streak. ${title ? `You averaged <b>${overall.toFixed(1)} out of 10</b>, about ${rankOf(overall)}. You are warm. Go queue.` : `${LEVELS[saved[0].item.level]} level.`}</p>
-  <div class="result-list">${saved.map(({ item, result, best, r }) => `<article class="card result"><header><div><h2>${item.name}</h2><p>Score ${result.score.toLocaleString('en-US')} ${result.score > best && best ? '<span class="tag hot">New best</span>' : best ? `<span class="tag">Best ${best.toLocaleString('en-US')}</span>` : '<span class="tag">First run</span>'}</p></div><p class="grade"><b>${r.mark.toFixed(1)}</b><span>out of 10<br>about ${r.rank}</span></p></header>${meter(r)}<dl>${result.stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${result.tip ? `<p>${result.tip}</p>` : ''}</article>`).join('')}</div>
-  ${title ? nextUp() : ''}<p class="fine">The mark out of 10 compares you with what we expect from a regular ranked player (5) and a Champion (9) at this level. Those targets are our estimates. They are not averages from real players yet.</p>
-  <p class="row"><button class="btn" data-again>Play again</button>${only && saved[0].r.mark >= 8 && only.level < 2 ? `<button class="btn ghost" data-harder>Try it on ${LEVELS[only.level + 1]}</button>` : ''}${only?.setup ? '<a class="btn ghost" href="#/recoil">Change gun</a>' : ''}<a class="btn ghost" href="#/drills">All drills</a></p></section>`);
+  <div class="result-list">${saved.map(({ item, result, best, r }) => `<article class="card result"><header><div><h2>${item.name}</h2><p>Score ${result.score.toLocaleString('en-US')} ${result.score > best && best ? '<span class="tag hot">New best</span>' : best ? `<span class="tag">Best ${best.toLocaleString('en-US')}</span>` : '<span class="tag">First run</span>'}</p></div><p class="grade"><b>${r.mark.toFixed(1)}</b><span>out of 10<br>about ${r.rank}</span></p></header>${meter(r, item.level)}${r.capped ? `<p><b>That is as high as ${LEVELS[item.level]} goes.</b> Play it on ${LEVELS[item.level + 1]} to rank higher.</p>` : ''}<dl>${result.stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${result.tip ? `<p>${result.tip}</p>` : ''}</article>`).join('')}</div>
+  ${title ? nextUp() : ''}<p class="fine">The mark out of 10 compares you with what we expect from a regular ranked player (5) and a Champion (9). Easy stops at Platinum and Medium stops at Diamond. Champion is only on Hard, and every step up is bigger than the last. Those targets are our estimates. They are not averages from real players yet.</p>
+  <p class="row"><button class="btn" data-again>Play again</button>${only && only.level < 2 && saved[0].r.mark >= CAPS[only.level] - 0.8 ? `<button class="btn ghost" data-harder>Try it on ${LEVELS[only.level + 1]}</button>` : ''}${only?.setup ? '<a class="btn ghost" href="#/recoil">Change gun</a>' : ''}<a class="btn ghost" href="#/drills">All drills</a></p></section>`);
   if (title) { $$('.nextup [data-drill]').forEach((b) => (b.onclick = () => playDrill(b.dataset.drill))); $$('.nextup [data-level]').forEach((b) => (b.onclick = () => { level = +b.dataset.level; store.set({ level }); location.hash = '#/drills'; })); }
   if ($('[data-harder]')) $('[data-harder]').onclick = () => { level = only.level + 1; store.set({ level }); playDrill(only.id); };
   $('[data-again]').onclick = again; $('[data-again]').focus({ preventScroll: true }); scrollTo(0, 0);
@@ -62,7 +62,7 @@ function finished(runs, again, title) {
 function nextUp() {
   const marks = Object.keys(DRILLS).map((id) => { const su = setupFor(id), r = store.runs(id, level, su).slice(-3); return { id, name: DRILLS[id].name, mark: r.length ? r.reduce((s, x) => s + rate(id, level, x.score, su).mark, 0) / r.length : null }; }).filter((m) => m.mark !== null);
   if (marks.length < 3) return ''; const low = marks.reduce((a, b) => (b.mark < a.mark ? b : a));
-  const [text, button] = low.mark >= 8 && level < 2 ? [`Every drill you play is at 8 or higher. Time for ${LEVELS[level + 1]}.`, `<button class="btn small" data-level="${level + 1}">Switch to ${LEVELS[level + 1]}</button>`] : [`<b>${low.name}</b> is your lowest at ${low.mark.toFixed(1)} out of 10, so it has the most to gain.`, `<button class="btn small" data-drill="${low.id}">Work on it</button>`];
+  const [text, button] = level < 2 && low.mark >= CAPS[level] - 0.8 ? [`You are near the top of ${LEVELS[level]} on every drill you play. Time for ${LEVELS[level + 1]}.`, `<button class="btn small" data-level="${level + 1}">Switch to ${LEVELS[level + 1]}</button>`] : [`<b>${low.name}</b> is your lowest at ${low.mark.toFixed(1)} out of 10, so it has the most to gain.`, `<button class="btn small" data-drill="${low.id}">Work on it</button>`];
   return `<div class="nextup"><p>${text}</p>${button}</div>`;
 }
 

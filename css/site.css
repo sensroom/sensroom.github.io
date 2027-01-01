@@ -1,4 +1,4 @@
-:root{--bg:#14181d;--panel:#1c2229;--panel2:#232b33;--line:#333d47;--text:#f3efe6;--dim:#aab4bd;--hot:#ff5c39;--hot2:#ff7a5c;--blue:#62b4ff;--ink:#1d0a04;--head:'Schibsted Grotesk',system-ui,'Segoe UI',sans-serif;--body:'Schibsted Grotesk',system-ui,'Segoe UI',sans-serif}
+:root{--bg:#14181d;--panel:#1c2229;--panel2:#232b33;--line:#333d47;--text:#f3efe6;--dim:#aab4bd;--hot:#ff5c39;--hot2:#ff7a5c;--blue:#62b4ff;--ink:#1d0a04;--head:'Radio Canada Big',system-ui,'Segoe UI',sans-serif;--body:'Radio Canada Big',system-ui,'Segoe UI',sans-serif}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{background:var(--bg);color:var(--text);font:400 16px/1.6 var(--body);scroll-behavior:smooth;scrollbar-color:var(--line) var(--bg)}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column}main{flex:1;outline:0}
@@ -75,3 +75,4 @@ body.playing{overflow:hidden}#stage{position:fixed;inset:0;background:#000;z-ind
 .presetbar{display:flex;align-items:end;gap:1.2rem;margin:0 0 1.6rem}.presetbar select{min-width:15rem;cursor:pointer}.presetbar a{padding-bottom:.6rem}
 @media(max-width:1020px){.twoup{grid-template-columns:1fr}.top #account{margin-left:auto}.top #account+.btn{margin-left:0}}@media(max-width:640px){.qr{flex-direction:column;align-items:flex-start}}
 .nextup .btn+.btn{margin-left:0}
+@media (max-width:640px){.meter span:first-of-type{transform:translateX(-100%);text-align:right}.meter span:first-of-type:before{left:100%}}
