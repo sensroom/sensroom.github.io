@@ -106,7 +106,7 @@ export class Range {
   /** A standing figure. Its head centre sits at head height, 1.6 m, unless crouch lowers it. */
   dummy({ x = 0, z = -10, crouch = 0, color = COLORS.coral }) {
     const mesh = this.room.dummy(color, crouch); mesh.position.set(x, 0, z); mesh.rotation.y = Math.atan2(this.eye.x - x, this.eye.z - z); this.scene.add(mesh);
-    const t = { mesh, r: 0.13, pos: new THREE.Vector3(x, 1.6 - crouch, z), kind: 'dummy', crouch, color, trail: [] };
+    const t = { mesh, r: 0.13, pos: new THREE.Vector3(x, 1.6 - crouch, z), kind: 'dummy', crouch, color, trail: [], wasX: x, gait: 0, turn: 0 };
     t.move = (nx, nz = t.pos.z) => { t.pos.x = nx; t.pos.z = nz; mesh.position.set(nx, 0, nz); };
     this.targets.push(t); return t;
   }
@@ -156,6 +156,13 @@ export class Range {
     mesh.position.copy(f).multiplyScalar((z - this.eye.z) / f.z).add(this.eye); mesh.renderOrder = 5; this.scene.add(mesh); this.fx.push({ mesh, still: true, life: 1.6, all: 1.6 });
   }
 
+  /** Figures turn into their run and rise and fall with each step. The hit test reads the same position and turn, so it always matches the picture. */
+  walk(t, dt) {
+    const d = t.pos.x - t.wasX, run = Math.abs(d) > 1e-4 && Math.abs(d) < 0.5, face = Math.atan2(-t.pos.x, -t.pos.z); t.wasX = t.pos.x; if (run) t.gait += Math.abs(d);
+    const turn = run ? Math.sign(d) * 0.65 : 0, k = Math.min(1, dt * 14); t.turn = run && !t.ran ? turn : t.turn + (turn - t.turn) * k; t.ran ||= run; t.mesh.rotation.y = face + t.turn;
+    const up = run ? Math.abs(Math.sin((t.gait * Math.PI) / 0.75)) * 0.03 : t.mesh.position.y * (1 - k); t.mesh.position.y = up; t.pos.y = 1.6 - t.crouch + up;
+  }
+
   // ---- frame -------------------------------------------------------------------------------------
   sync() {
     const c = this.camera, t = this.aim;
@@ -170,6 +177,7 @@ export class Range {
     this.aim += Math.sign(want - this.aim) * Math.min(Math.abs(want - this.aim), dt / ADS_TIME);
     this.leanAt += Math.sign(this.leanTo - this.leanAt) * Math.min(Math.abs(this.leanTo - this.leanAt), dt / LEAN.time);
     this.lean = Math.sin((this.leanAt * Math.PI) / 2); this.eye.x = this.lean * LEAN.shift;
+    for (const t of this.targets) if (t.trail) this.walk(t, dt);
     this.clock += dt; for (const t of this.targets) if (t.trail) { t.trail.push({ at: this.clock, pos: t.pos.clone(), eye: this.eye.clone() }); while (t.trail[0].at < this.clock - SCREEN_DELAY * 2) t.trail.shift(); }
     for (const t of this.targets) if (t.kind === 'ball') t.mesh.scale.setScalar(Math.min(t.grow, t.mesh.scale.x + dt * t.grow * 14));
     for (const f of [...this.fx]) {

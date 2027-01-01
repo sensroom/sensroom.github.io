@@ -6,13 +6,13 @@ const GUEST = 'sensroom', MAX_RUNS = 1000, MAX_PRESETS = 30;
 /** The settings a preset holds, and the ones a computer can keep to itself. */
 export const SENS = ['dpi', 'h', 'v', 'fov', 'mult', 'xfactor', 'ads', 'aspect', 'view', 'toggleAds', 'invert'];
 const PRESET = [...SENS, 'sound', 'cross'];
-const START = { ...DEFAULTS, ads: { ...DEFAULTS.ads }, view: 'fill', invert: false, toggleAds: false, sound: true, gun: 'r4c', barrel: 'flash', grip: 'vertical', kit: 1, cross: '#7dffb0', level: 0, isSet: false };
+const START = { ...DEFAULTS, ads: { ...DEFAULTS.ads }, view: 'fill', invert: false, toggleAds: false, toggleLean: false, sound: true, gun: 'r4c', barrel: 'flash', grip: 'vertical', kit: 1, cross: '#7dffb0', level: 0, isSet: false };
 const fresh = () => ({ v: 2, settings: { ...START, ads: { ...START.ads } }, when: {}, history: [], finder: null, presets: {}, wiped: 0, own: null });
 
 // ---- checking ------------------------------------------------------------------------------------------
 // Saved data can come from an old version, a hand-edited file or a server, so nothing is used until it passes here.
 const num = (a, b) => (x) => typeof x === 'number' && x >= a && x <= b, yes = (x) => typeof x === 'boolean', word = (x) => typeof x === 'string' && /^[\w-]{1,24}$/.test(x);
-const RULES = { dpi: num(100, 32000), h: num(1, 100), v: num(1, 100), fov: num(60, 90), mult: num(0.0001, 1), xfactor: num(0.0001, 1), ads: (x) => !!x && SCOPE_KEYS.every((k) => num(1, 200)(x[k])), aspect: (x) => typeof x === 'string' && Object.hasOwn(ASPECTS, x), view: (x) => ['fill', 'wide', 'bars'].includes(x), toggleAds: yes, invert: yes, sound: yes, isSet: yes, gun: word, barrel: word, grip: word, kit: num(0, 9), level: (x) => [0, 1, 2].includes(x), cross: (x) => /^#[0-9a-f]{6}$/i.test(x) };
+const RULES = { dpi: num(100, 32000), h: num(1, 100), v: num(1, 100), fov: num(60, 90), mult: num(0.0001, 1), xfactor: num(0.0001, 1), ads: (x) => !!x && SCOPE_KEYS.every((k) => num(1, 200)(x[k])), aspect: (x) => typeof x === 'string' && Object.hasOwn(ASPECTS, x), view: (x) => ['fill', 'wide', 'bars'].includes(x), toggleAds: yes, toggleLean: yes, invert: yes, sound: yes, isSet: yes, gun: word, barrel: word, grip: word, kit: num(0, 9), level: (x) => [0, 1, 2].includes(x), cross: (x) => /^#[0-9a-f]{6}$/i.test(x) };
 const time = (x) => (num(0, 4e15)(x) ? x : 0), plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => plain(o) && Object.hasOwn(o, k) && RULES[k](o[k])).map((k) => [k, k === 'ads' ? Object.fromEntries(SCOPE_KEYS.map((s) => [s, o.ads[s]])) : o[k]]));
 /** Numbers, short plain words, lists and objects only. */

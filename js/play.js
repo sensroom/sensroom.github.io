@@ -3,11 +3,28 @@ import { Range } from './range.js';
 import { ASPECTS } from './sens.js';
 import { rate } from './rating.js';
 
-let audio;
+let audio, out, hiss;
+/** Sets sound up before the first shot, so that shot is not late. */
+function wake() {
+  if (!audio) {
+    audio = new AudioContext({ latencyHint: 'interactive' }); out = audio.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 6; out.attack.value = 0.002; out.release.value = 0.08; out.connect(audio.destination);
+    hiss = audio.createBuffer(1, audio.sampleRate * 0.3, audio.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (audio.state === 'suspended') audio.resume(); return audio;
+}
+/** One layer of a shot: filtered noise that dies away. */
+function puff(type, freq, len, vol) {
+  const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(), t = audio.currentTime; s.buffer = hiss; s.playbackRate.value = 0.94 + Math.random() * 0.12; f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.1, len);
+}
+/** A suppressed gunshot: a click, the crack, a short tail and a thump. */
+function gun(vol = 1) { wake(); puff('highpass', 3200, 0.014, 0.3 * vol); puff('bandpass', 1150, 0.075, 0.75 * vol); puff('lowpass', 520, 0.16, 0.32 * vol); beep(165, 0.09, 'sine', 0.3 * vol, 0.28); }
+/** The answer to a hit. A head rings, a body is a dull knock. */
+function tick(part, vol = 1) { if (part === 'body') { beep(430, 0.06, 'triangle', 0.15 * vol, 0.7); return; } beep(1750, 0.11, 'sine', 0.13 * vol, 0.98); beep(2790, 0.07, 'sine', 0.06 * vol, 0.98); }
 function beep(freq, len = 0.06, type = 'square', vol = 0.05, slide = 1) {
-  audio ??= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  wake(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
   o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * slide, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len);
 }
 
 /** Size of the picture inside the screen, so stretched and black-bar setups look as they do in Siege. */
@@ -26,7 +43,7 @@ export class Session {
   constructor(root, settings, { items, gap = 3, next, done, quit, rng = Math.random }) {
     Object.assign(this, { root, settings, items: [...items], gap, next, done, quitCb: quit, rng, results: [], i: 0, state: 'ready' });
     root.innerHTML = `<canvas></canvas><div class="hud" aria-live="off"><div class="hud-top"><span class="hud-name"></span><b class="hud-time"></b><span class="hud-score"></span></div><div class="hud-note"></div><div class="cross" style="--c:${settings.cross}"></div><div class="mark"></div><div class="hud-panel"></div><div class="count"></div></div><div class="brief" hidden></div><div class="veil"><div class="veil-box"></div></div>`;
-    const q = (s) => root.querySelector(s); this.el = { canvas: q('canvas'), name: q('.hud-name'), time: q('.hud-time'), score: q('.hud-score'), note: q('.hud-note'), count: q('.count'), panel: q('.hud-panel'), brief: q('.brief'), mark: q('.mark'), veil: q('.veil'), box: q('.veil-box'), hud: q('.hud') };
+    const q = (s) => root.querySelector(s); this.el = { canvas: q('canvas'), name: q('.hud-name'), time: q('.hud-time'), score: q('.hud-score'), note: q('.hud-note'), cross: q('.cross'), count: q('.count'), panel: q('.hud-panel'), brief: q('.brief'), mark: q('.mark'), veil: q('.veil'), box: q('.veil-box'), hud: q('.hud') };
     this.range = new Range(this.el.canvas, settings); this.range.onShot = (h) => this.shot(h); this.range.attach(() => this.pause());
     this.ro = new ResizeObserver(() => this.fit()); this.ro.observe(root); this.fit();
     this.keys = (e) => { if (e.code === 'Escape' && this.state === 'paused') return; if (e.code === 'Enter' && this.state === 'paused') this.go(); else if ((e.code === 'Enter' || e.code === 'Space') && this.state === 'brief') this.begin(); }; addEventListener('keydown', this.keys);
@@ -42,6 +59,7 @@ export class Session {
 
   /** Call from a click: browsers only allow fullscreen and mouse lock after one. */
   async go() {
+    if (this.settings.sound) wake();
     try {
       // Both must be asked for during the click. Mouse lock goes first because fullscreen can use the click up.
       const lock = this.range.lock();
@@ -72,9 +90,12 @@ export class Session {
 
   shot(hit) {
     if (this.state === 'brief') return this.begin(); if (this.state !== 'run') return; const was = this.drill.result().score, r = this.drill.shot(hit); if (r === null || r === undefined) return;
-    if (this.settings.sound) r ? beep(r === 'body' ? 520 : 880, 0.07, 'triangle', 0.12, 1.5) : beep(150, 0.05, 'square', 0.03, 0.7);
+    this.kick(); if (this.settings.sound) { gun(); if (r) tick(r); }
     if (r) { const m = this.el.mark; m.className = 'mark'; void m.offsetWidth; m.className = `mark show${r === 'body' ? ' body' : ''}`; const up = this.drill.result().score - was; if (up > 0 && !this.items[this.i].quiet) this.pop(`+${Math.round(up)}`, r); }
   }
+
+  /** The crosshair opens up for a moment with each shot. Where you aim never moves. */
+  kick() { this.el.cross.animate([{ transform: 'scale(1.55)' }, { transform: 'scale(1)' }], { duration: 120, easing: 'ease-out' }); }
 
   pop(text, part) { const p = document.createElement('b'); p.className = `pop${part === 'body' ? ' body' : ''}`; p.textContent = text; p.addEventListener('animationend', () => p.remove()); this.el.hud.append(p); }
 
@@ -88,7 +109,7 @@ export class Session {
       if ((now !== was || now > 3 !== this.early) && now <= 3 && this.settings.sound) beep(now > 0 ? 440 : 760, now > 0 ? 0.09 : 0.25, 'sine', 0.1); this.early = now > 3; if (this.countdown <= 0) this.state = 'run'; this.range.step(dt); } else if (this.state === 'run') {
       if (this.goLeft > 0 && (this.goLeft -= dt) <= 0) this.el.count.textContent = '';
       this.left -= dt; this.drill.step(dt); this.range.step(dt);
-      if (this.drill.fired) { if (this.settings.sound) beep(this.drill.fired === 'head' ? 620 : 210, 0.035, 'square', 0.035, 0.6); this.drill.fired = null; }
+      if (this.drill.fired) { this.kick(); if (this.settings.sound) { gun(0.7); if (this.drill.fired !== 'miss') tick(this.drill.fired, 0.6); } this.drill.fired = null; }
       if (this.drill.hurt) { this.drill.hurt = false; this.root.classList.remove('hurt'); void this.root.offsetWidth; this.root.classList.add('hurt'); if (this.settings.sound) beep(110, 0.18, 'sawtooth', 0.08, 0.5); }
       this.el.hud.classList.toggle('on', !!this.drill.live);
       if (!this.items[this.i].quiet) this.el.score.textContent = this.drill.result().score.toLocaleString('en-US'); this.paint(); if (this.left <= 0) this.finish();

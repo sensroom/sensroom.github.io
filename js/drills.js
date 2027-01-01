@@ -30,7 +30,8 @@ export function clicker(range, rng, { r, dist, min, max, count = 1, limYaw, limP
   if (scope) { range.setScope(scope); range.lockAds = true; }
   let hits = 0, shots = 0, t = 0, last = 0, overs = 0, missed = false; const times = [], bits = [];
   const size = 2 * Math.atan(r / dist);
-  const spawn = () => { const s = nextSpot(range, rng, min, max, limYaw, limPitch, dist, r); const b = range.ball({ ...s, dist, r }); b.need = range.errorTo(b.pos); b.dir = Math.sign(range.offsetTo(b.pos).x); return b; };
+  const apart = (s) => range.targets.every((o) => range.at(s.yaw, s.pitch, dist).distanceTo(o.pos) > r * 5); // never in a clump
+  const spawn = () => { let s = nextSpot(range, rng, min, max, limYaw, limPitch, dist, r); for (let i = 0; i < 25 && !apart(s); i++) s = nextSpot(range, rng, min, max, limYaw, limPitch, dist, r); const b = range.ball({ ...s, dist, r }); b.need = range.errorTo(b.pos); b.dir = Math.sign(range.offsetTo(b.pos).x); return b; };
   for (let i = 0; i < count; i++) spawn();
   return {
     hits: () => hits, combo: 0,
@@ -47,22 +48,22 @@ export function clicker(range, rng, { r, dist, min, max, count = 1, limYaw, limP
       const total = bits.reduce((s, b) => s + b.id * (b.clean ? 1 : 0.6), 0);
       return { score: Math.round(hits * 100 * (shots ? 0.4 + 0.6 * (hits / shots) : 0)), hits, shots, bps: t ? total / t : 0,
         stats: [['Hits', hits], ['Accuracy', `${pct(hits, shots)}%`], ['Average hit', times.length ? ms(mean(times)) : 'No hits'], ['Overshot', `${pct(overs, hits)}%`]],
-        tip: hits < 5 ? 'Slow down and land the first shot. Speed comes after control.' : overs / hits > 0.4 ? 'You often go past the target. Try a slightly lower sensitivity, or stop a touch early.' : hits / shots < 0.8 ? 'You click before the crosshair settles. Wait for it to stop.' : 'Clean shooting. Move up a level when this feels easy.' };
+        tip: hits < 5 ? 'Slow down and land the first shot. Speed comes after control.' : overs / hits > 0.4 ? 'You often go past the target. Try a slightly lower sensitivity, or stop a touch early.' : hits / shots < 0.8 ? 'You click before the crosshair settles. Wait for it to stop.' : 'Clean shooting. Now push the pace a little.' };
     },
   };
 }
 
 /** A figure or ball that strafes and changes direction. Used by Tracking and the finder. */
 export function tracker(range, rng, { speed, dist = 11, change = [0.5, 1.3], r = 0.32, dummy = false }) {
-  let t = 0, on = 0, vx = speed, next = 0.8, err = 0;
+  let t = 0, on = 0, vx = speed, vy = 0, sx = 0, sy = 0, next = 0.8, err = 0; const quick = speed * 13; // sx and sy catch up with vx and vy, so turning round takes about 0.15 s like a real strafe
   const b = dummy ? range.dummy({ x: 0, z: -dist }) : range.ball({ dist, r, color: COLORS.blue });
   let x = 0, y = 1.6;
-  let vy = 0;
   return {
     step(dt) {
       t += dt; next -= dt;
       if (next <= 0) { vx = (rng() < 0.65 ? -Math.sign(vx) : Math.sign(vx)) * speed * (0.6 + rng() * 0.7); vy = dummy ? 0 : (rng() - 0.5) * speed * 0.5; next = change[0] + rng() * (change[1] - change[0]); }
-      x += vx * dt; y += vy * dt; if (Math.abs(x) > 6) { x = Math.sign(x) * 6; vx = -vx; } if (y < 0.8 || y > 3) { y = Math.max(0.8, Math.min(3, y)); vy = -vy; }
+      if (Math.abs(x) > 5.6 && vx * x > 0) vx = -vx; if ((y < 1 && vy < 0) || (y > 2.8 && vy > 0)) vy = -vy;
+      const ease = (now, to) => now + Math.max(-quick * dt, Math.min(quick * dt, to - now)); sx = ease(sx, vx); sy = ease(sy, vy); x += sx * dt; y += sy * dt;
       if (dummy) b.move(x); else b.pos.set(x, y, -dist);
       const hit = range.on(b); if (dummy ? hit === 'head' : hit) on += dt; err += range.errorTo(b.pos) * dt;
       this.live = !!hit;
@@ -71,7 +72,7 @@ export function tracker(range, rng, { speed, dist = 11, change = [0.5, 1.3], r =
     result() {
       const p = pct(on, t); const e = t ? err / t / R : 0;
       return { score: Math.round(p * 100), on: t ? on / t : 0, err: e, stats: [['On target', `${p}%`], ['Average error', `${e.toFixed(1)}\u00b0`], ['Time tracked', `${on.toFixed(1)} s`]],
-        tip: p < 35 ? 'Follow with your arm first and use your wrist for small fixes.' : p < 65 ? 'Good base. Watch the target, not your crosshair, when it turns.' : 'Strong tracking. Try the next level up.' };
+        tip: p < 35 ? 'Follow with your arm first and use your wrist for small fixes.' : p < 65 ? 'Good base. Watch the target, not your crosshair, when it turns.' : 'Strong tracking. Stay just as close when it turns.' };
     },
   };
 }
@@ -122,19 +123,20 @@ export const DRILLS = {
           if (!d) { wait -= dt; if (wait <= 0) { const s = rng() < 0.5 ? -1 : 1; d = g.dummy({ x: s * 1.5, z: -9 }); d.v = -s * speed; seen++; up = 0; } } else { d.move(d.pos.x + d.v * dt); if (through(g, d, -7, 0, 0.8)) up += dt; if (Math.abs(d.pos.x) > 1.6) { g.remove(d); d = null; wait = 0.9 + rng() * 2.4; } }
         },
         shot(hit) { shots++; if (!d) { early++; return false; } if (!hit) return false; hits++; if (hit.part === 'head') heads++; times.push(up); g.burst(hit.t.pos, COLORS.coral); g.remove(hit.t); d = null; wait = 0.9 + rng() * 2.4; return hit.part === 'head' ? true : 'body'; },
-        result: () => ({ score: Math.max(0, Math.round(heads * 200 + (hits - heads) * 120 - early * 40)), hits, shots, stats: [['Stopped', `${hits} of ${seen}`], ['Headshots', `${pct(heads, hits)}%`], ['Average shot', times.length ? ms(mean(times)) : 'None'], ['Best shot', times.length ? ms(Math.min(...times)) : 'None'], ['Shot too early', early]], tip: early > 3 ? 'You are guessing. Wait until you see them, then click.' : hits < seen / 2 ? 'Hold a little wider than the door edge so they walk into your crosshair.' : 'Great holding. Speed it up a level.' }),
+        result: () => ({ score: Math.max(0, Math.round(heads * 200 + (hits - heads) * 120 - early * 40)), hits, shots, stats: [['Stopped', `${hits} of ${seen}`], ['Headshots', `${pct(heads, hits)}%`], ['Average shot', times.length ? ms(mean(times)) : 'None'], ['Best shot', times.length ? ms(Math.min(...times)) : 'None'], ['Shot too early', early]], tip: early > 3 ? 'You are guessing. Wait until you see them, then click.' : hits < seen / 2 ? 'Hold a little wider than the door edge so they walk into your crosshair.' : 'Great holding. Now try to shoot while they are still at the edge.' }),
       };
     },
   },
   peek: {
-    name: 'Lean Peek', skill: 'Movement', secs: 60, blurb: 'Lean out with Q or E, take the shot, get back behind cover.', why: 'For quick peeks that do not get you traded.', keys: 'Hold Q to lean left, E to lean right',
+    name: 'Lean Peek', skill: 'Movement', secs: 60, blurb: 'Lean out with Q or E, take the shot, get back behind cover.', why: 'For quick peeks that do not get you traded.', keys: 'Q leans left, E leans right',
     brief: { what: 'Lean peeking. You stand behind a pillar, and someone is waiting on the left or the right.', do: ['Hold Q to lean left or E to lean right until you see them.', 'Left click to shoot, then let go to get back behind cover.', 'Stay out too long and you get shot.'], score: '200 for a headshot, 120 for a body shot, minus 120 each time you get shot.' },
     create(g, l, rng) {
-      g.setCover('pillar'); const react = [1.3, 0.95, 0.7][l]; let d = null, wait = 0.6, out = 0, kills = 0, heads = 0, shots = 0, shotAt = 0; const exposed = [];
+      g.setCover('pillar'); const react = [1.3, 0.95, 0.7][l]; let d = null, wait = 0.6, out = 0, side = 0, kills = 0, heads = 0, shots = 0, shotAt = 0; const exposed = [];
       const spawn = () => { const s = rng() < 0.5 ? -1 : 1, z = -8 - rng() * 3, near = 0.35 + 0.03 * -z, far = (PILLAR / 1.35) * -z - 0.47; /* hidden while you stand still, clear once you lean */ d = g.dummy({ x: s * (near + rng() * (far - near)), z, color: COLORS.blue }); d.side = s; out = 0; };
       return {
         step(dt) {
-          const q = g.keys.has('KeyQ') || g.keys.has('KeyA'), e = g.keys.has('KeyE') || g.keys.has('KeyD'); g.leanTo = q === e ? 0 : q ? -1 : 1;
+          const q = g.keys.has('KeyQ') || g.keys.has('KeyA'), e = g.keys.has('KeyE') || g.keys.has('KeyD'); if (!g.s.toggleLean) side = q === e ? 0 : q ? -1 : 1; else if (q && !this.q) side = side < 0 ? 0 : -1; else if (e && !this.e) side = side > 0 ? 0 : 1;
+          this.q = q; this.e = e; g.leanTo = side;
           if (!d) { wait -= dt; if (wait <= 0) spawn(); }
           if (Math.abs(g.lean) > 0.35) { out += dt; if (d && out > react) { shotAt++; out = 0; this.hurt = true; g.remove(d); d = null; wait = 0.8; } } else { if (out > 0) exposed.push(out); out = 0; }
         },
@@ -162,7 +164,7 @@ export const DRILLS = {
           this.label = reload > 0 ? 'Reloading' : `${ammo} / ${gun.mag}`;
         },
         shot: () => null,
-        result: () => ({ score: Math.round(heads * 30 + body * 10), hits: heads + body, shots, stats: [['On the head', `${pct(heads, shots)}%`], ['On the body', `${pct(body, shots)}%`], ['Missed', `${pct(shots - heads - body, shots)}%`], ['Heads in a row', best]], tip: !shots ? 'Hold left click to fire.' : heads / shots < 0.25 ? `Start pulling down on the first bullet. The ${gun.name} climbs about ${stats(gun, setup).up.toFixed(1)}\u00b0 every shot.` : body > heads ? 'You are low or late. Pull a little less at the start and keep the same speed to the end.' : 'Steady hands. Try longer range by moving up a level, or pick a harder gun.' }),
+        result: () => ({ score: Math.round(heads * 30 + body * 10), hits: heads + body, shots, stats: [['On the head', `${pct(heads, shots)}%`], ['On the body', `${pct(body, shots)}%`], ['Missed', `${pct(shots - heads - body, shots)}%`], ['Heads in a row', best]], tip: !shots ? 'Hold left click to fire.' : heads / shots < 0.25 ? `Start pulling down on the first bullet. The ${gun.name} climbs about ${stats(gun, setup).up.toFixed(1)}\u00b0 every shot.` : body > heads ? 'You are low or late. Pull a little less at the start and keep the same speed to the end.' : 'Steady hands. Try a gun that kicks harder.' }),
       };
     },
   },
