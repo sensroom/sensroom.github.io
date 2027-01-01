@@ -83,6 +83,7 @@ export class Session {
   tick(dt) {
     if (this.state === 'brief') { this.range.yaw = this.range.pitch = 0; this.range.step(dt); return; }
     if (this.state === 'count') {
+      if (!this.range.room.ready) { this.el.note.textContent = 'Loading the room'; this.range.step(dt); return; } if (this.el.note.textContent === 'Loading the room') this.el.note.textContent = '';
       const was = Math.ceil(this.countdown); this.countdown -= dt; const now = Math.ceil(this.countdown); this.el.count.textContent = now > 3 ? 'Get ready' : now > 0 ? now : 'GO'; this.el.count.classList.toggle('words', now > 3); this.goLeft = 0.6;
       if ((now !== was || now > 3 !== this.early) && now <= 3 && this.settings.sound) beep(now > 0 ? 440 : 760, now > 0 ? 0.09 : 0.25, 'sine', 0.1); this.early = now > 3; if (this.countdown <= 0) this.state = 'run'; this.range.step(dt); } else if (this.state === 'run') {
       if (this.goLeft > 0 && (this.goLeft -= dt) <= 0) this.el.count.textContent = '';

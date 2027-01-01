@@ -131,7 +131,7 @@ export const DRILLS = {
     brief: { what: 'Lean peeking. You stand behind a pillar, and someone is waiting on the left or the right.', do: ['Hold Q to lean left or E to lean right until you see them.', 'Left click to shoot, then let go to get back behind cover.', 'Stay out too long and you get shot.'], score: '200 for a headshot, 120 for a body shot, minus 120 each time you get shot.' },
     create(g, l, rng) {
       g.setCover('pillar'); const react = [1.3, 0.95, 0.7][l]; let d = null, wait = 0.6, out = 0, kills = 0, heads = 0, shots = 0, shotAt = 0; const exposed = [];
-      const spawn = () => { const s = rng() < 0.5 ? -1 : 1, z = -8 - rng() * 3, near = 0.35 + 0.03 * -z, far = (PILLAR / 1.35) * -z - 0.38; /* hidden while you stand still, clear once you lean */ d = g.dummy({ x: s * (near + rng() * (far - near)), z, color: COLORS.blue }); d.side = s; out = 0; };
+      const spawn = () => { const s = rng() < 0.5 ? -1 : 1, z = -8 - rng() * 3, near = 0.35 + 0.03 * -z, far = (PILLAR / 1.35) * -z - 0.47; /* hidden while you stand still, clear once you lean */ d = g.dummy({ x: s * (near + rng() * (far - near)), z, color: COLORS.blue }); d.side = s; out = 0; };
       return {
         step(dt) {
           const q = g.keys.has('KeyQ') || g.keys.has('KeyA'), e = g.keys.has('KeyE') || g.keys.has('KeyD'); g.leanTo = q === e ? 0 : q ? -1 : 1;

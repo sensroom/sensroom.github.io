@@ -2,6 +2,7 @@
 // Light is worked out once per corner point when the room loads and stored in the walls, so it costs nothing per frame.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { loadDummy, makeDummy } from './dummy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const HALF = 18, H = 9, LINE = 1.6;
@@ -100,7 +101,11 @@ export class Room {
     scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x24385c, 1.25));
     const key = new THREE.DirectionalLight(0xfff0dc, 2.1); key.position.set(4, 10, 7); scene.add(key);
     const rim = new THREE.DirectionalLight(0x6ea8ff, 1.3); rim.position.set(-5, 5, -9); scene.add(rim);
-    this.hall(); this.reflections(); this.figure();
+    this.hall(); this.reflections(); this.ready = false;
+    this.loaded = loadDummy().then((d) => {
+      // A speck of it stays in the scene so the graphics card has it ready before the first one shows up
+      if (!this.gone) { for (const t of [d.mat.map, d.mat.normalMap]) renderer.initTexture(t); for (const k of [0, 1]) { const m = makeDummy(k); m.scale.setScalar(1e-6); m.frustumCulled = false; scene.add(m); } } this.ready = true;
+    });
     this.blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.blobMat = new THREE.MeshBasicMaterial({ map: glowTexture([[0, 'rgba(0,4,14,.85)'], [0.45, 'rgba(0,4,14,.45)'], [1, 'rgba(0,4,14,0)']], 128, 128, true), transparent: true, depthWrite: false, fog: false });
   }
@@ -188,34 +193,10 @@ export class Room {
     g.add(new THREE.Mesh(mergeGeometries(solid), this.metal)); if (lit.length) g.add(new THREE.Mesh(mergeGeometries(lit), this.led)); return g;
   }
 
-  /** Training robot. Head centre at 1.6 m with a 0.135 m radius, the same ball the hit test uses. */
-  figure() {
-    const R = (w, h, d, r) => loose(new RoundedBoxGeometry(w, h, d, 4, r)), S = (r) => new THREE.SphereGeometry(r, 32, 22).toNonIndexed(), C = (r, l) => new THREE.CapsuleGeometry(r, l, 6, 18).toNonIndexed(), Y = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 24).toNonIndexed(), O = (r, t) => new THREE.TorusGeometry(r, t, 10, 28).toNonIndexed();
-    const sets = { up: { shell: [], dark: [], tint: [], glow: [], eye: [] }, low: { shell: [], dark: [], tint: [] } };
-    const put = (w, m, g, x, y, z, rx = 0, ry = 0, rz = 0) => sets[w][m].push(g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)));
-    // Head: coral ball, dark face plate, two ring eyes from the logo, ear caps
-    put('up', 'tint', S(0.135), 0, 1.6, 0); put('up', 'dark', new THREE.SphereGeometry(0.1385, 32, 20, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.34, Math.PI * 0.3).toNonIndexed(), 0, 1.6, 0);
-    for (const x of [-1, 1]) { put('up', x > 0 ? 'eye' : 'glow', O(0.0215, 0.0065), x * 0.043, 1.605, 0.1345, 0, x * 0.3); put('up', 'dark', Y(0.045, 0.045, 0.03), x * 0.128, 1.6, 0, 0, 0, Math.PI / 2); }
-    put('up', 'eye', S(0.008), 0.0425, 1.605, 0.1335); put('up', 'dark', Y(0.055, 0.075, 0.1), 0, 1.445, 0);
-    // Chest, vest and pouches
-    put('up', 'shell', R(0.46, 0.36, 0.28, 0.1), 0, 1.22, 0); put('up', 'dark', R(0.36, 0.3, 0.32, 0.05), 0, 1.2, 0.012); put('up', 'tint', R(0.2, 0.035, 0.02, 0.008), 0, 1.3, 0.175);
-    for (const x of [-0.11, 0, 0.11]) put('up', 'shell', R(0.085, 0.11, 0.05, 0.015), x, 1.13, 0.185); put('up', 'dark', C(0.13, 0.1), 0, 0.98, 0); put('up', 'shell', R(0.34, 0.14, 0.24, 0.05), 0, 0.86, 0); put('up', 'dark', R(0.36, 0.045, 0.26, 0.02), 0, 0.93, 0);
-    // Arms on the rifle
-    for (const x of [-1, 1]) { put('up', 'shell', S(0.1), x * 0.27, 1.32, 0); put('up', 'tint', O(0.078, 0.012), x * 0.285, 1.25, 0.02, Math.PI / 2); put('up', 'dark', C(0.055, 0.16), x * 0.29, 1.17, 0.04, -0.35, 0, x * 0.08); put('up', 'dark', S(0.058), x * 0.285, 1.06, 0.09); }
-    put('up', 'shell', C(0.06, 0.2), 0.2, 1.12, 0.2, -1.25, 0, 0.7); put('up', 'shell', C(0.06, 0.26), -0.16, 1.13, 0.24, -1.2, 0, -0.75); put('up', 'dark', S(0.06), 0.09, 1.18, 0.3); put('up', 'dark', S(0.06), -0.04, 1.2, 0.42);
-    put('up', 'dark', R(0.055, 0.1, 0.42, 0.015), 0.06, 1.23, 0.34); put('up', 'dark', Y(0.014, 0.014, 0.24).rotateX(Math.PI / 2), 0.06, 1.245, 0.64); put('up', 'dark', R(0.04, 0.15, 0.07, 0.012), 0.06, 1.12, 0.4, 0.2); put('up', 'dark', R(0.035, 0.05, 0.09, 0.01), 0.06, 1.305, 0.32);
-    // Legs
-    for (const x of [-1, 1]) { put('low', 'dark', C(0.085, 0.2), x * 0.115, 0.68, 0); put('low', 'shell', R(0.17, 0.2, 0.19, 0.05), x * 0.12, 0.68, 0.01); put('low', 'dark', S(0.075), x * 0.12, 0.49, 0.01); put('low', 'tint', R(0.1, 0.1, 0.05, 0.02), x * 0.12, 0.495, 0.075); put('low', 'shell', R(0.16, 0.3, 0.17, 0.06), x * 0.125, 0.29, 0); put('low', 'dark', R(0.15, 0.1, 0.29, 0.04), x * 0.13, 0.05, 0.045); }
-    const M = (o) => new THREE.MeshStandardMaterial(o), mats = { shell: M({ color: 0xe4e9f2, roughness: 0.34 }), dark: M({ color: 0x18233a, roughness: 0.42, metalness: 0.35 }), tint: null, glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.9, 2.1) }), eye: new THREE.MeshBasicMaterial({ color: 0xff6a45, toneMapped: false }) };
-    this.fig = { mats, geo: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).map(([m, l]) => [m, mergeGeometries(l)]))])) };
-  }
-
   tint(color) { return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.32, roughness: 0.22, envMapIntensity: 1.1 }); }
 
-  dummy(color, crouch) {
-    const g = new THREE.Group(), tint = this.tint(color); g.userData.own = [tint];
-    for (const k of ['up', 'low']) { const p = new THREE.Group(); for (const [m, geo] of Object.entries(this.fig.geo[k])) p.add(new THREE.Mesh(geo, this.fig.mats[m] ?? tint)); g.add(p); if (k === 'up') p.position.y = -crouch; else p.scale.y = 1 - crouch / 0.86; } return g;
-  }
+  /** The training dummy, standing or kneeling. */
+  dummy(color, crouch) { const m = makeDummy(crouch > 0); m.userData.own = []; return m; }
 
   blob() { const m = new THREE.Mesh(this.blobGeo, this.blobMat); m.position.y = 0.012; m.renderOrder = 0; return m; }
 
@@ -225,5 +206,5 @@ export class Room {
     this.floor.visible = false; for (const l of this.lines) l.scale.y = 4; s.scale.y = -1; r.setRenderTarget(w); r.render(s, camera); r.setRenderTarget(null); s.scale.y = 1; this.floor.visible = true; for (const l of this.lines) l.scale.y = 1; r.render(s, camera);
   }
 
-  dispose() { this.env.dispose(); this.mirror.dispose(); for (const c of Object.values(this.covers)) { c.userData.floor.geometry.dispose(); c.traverse((o) => o.geometry?.dispose()); } for (const k of Object.values(this.fig.geo)) for (const g of Object.values(k)) g.dispose(); for (const t of [this.floorTex, this.coverTex, this.blobMat.map]) t?.dispose(); }
+  dispose() { this.gone = true; this.env.dispose(); this.mirror.dispose(); for (const c of Object.values(this.covers)) { c.userData.floor.geometry.dispose(); c.traverse((o) => o.geometry?.dispose()); } for (const t of [this.floorTex, this.coverTex, this.blobMat.map]) t?.dispose(); }
 }

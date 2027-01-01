@@ -32,7 +32,7 @@ function sprayScore(setup, l, p) {
   for (let i = 0; i < runs; i++) {
     let x = bell() * p.line, y = bell() * p.line; const past = [];
     list.forEach((k, n) => {
-      pts += Math.hypot(x, y) < deg(0.145) ? 30 : Math.abs(x) < deg(0.3) && y < deg(-0.1) && y > deg(-1.5) ? 10 : 0;
+      pts += Math.hypot(x / 0.105, y / 0.14) < deg(1) ? 30 : Math.abs(x) < deg(0.22) && y < deg(-0.1) && y > deg(-1.5) ? 10 : 0;
       past.push([x, y]); const seen = past[n - lag] ?? [0, 0], wob = p.shake * Math.sqrt(gap);
       x += draw(k, n, rng()) - k.mean * p.learned - seen[0] * p.fix * gap + bell() * wob; y += k.up * (1 - p.learned) - seen[1] * p.fix * gap + bell() * wob;
     });

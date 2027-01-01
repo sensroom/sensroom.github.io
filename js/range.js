@@ -1,5 +1,6 @@
 // The 3D range: camera, mouse input, targets and hit tests. Drills drive it, it knows nothing about scoring.
 import * as THREE from 'three';
+import { strike } from './dummy.js';
 import { Room, blocked } from './room.js';
 import { ASPECTS, radPerCount, scopedFov, verticalFov } from './sens.js';
 
@@ -8,17 +9,7 @@ const ADS_TIME = 0.18; // seconds to bring the scope up
 export const LEAN = { shift: 0.215, roll: (7 * Math.PI) / 180, time: 0.18 };
 // Figures are also tested from where you and they were up to this many seconds ago, because the screen shows the past.
 const SCREEN_DELAY = 0.05;
-// Hit shape of the robot in room.js: capsules from a to b with radius r, in metres from its feet. Head is separate.
-const BODY = [[[0, 1.38, 0], [0, 1.5, 0], 0.085], [[-0.26, 1.29, 0], [0.26, 1.29, 0], 0.125], [[0, 0.9, 0], [0, 1.25, 0], 0.21], [[-0.29, 1.06, 0], [-0.29, 1.26, 0], 0.09], [[0.29, 1.06, 0], [0.29, 1.26, 0], 0.09]];
-const LEGS = [[[-0.12, 0.1, 0], [-0.12, 0.8, 0], 0.11], [[0.12, 0.1, 0], [0.12, 0.8, 0], 0.11]];
 export const COLORS = { coral: 0xff5c39, blue: 0x62b4ff, white: 0xf3efe6, lime: 0xb7f04a };
-
-/** Shortest distance between a ray from the origin along unit vector f and the line piece a to b. */
-function rayGap(f, a, b) {
-  const u = b.clone().sub(a), uu = u.dot(u), fu = f.dot(u), fa = f.dot(a), ua = u.dot(a), den = uu - fu * fu;
-  let s = den > 1e-9 ? Math.min(1, Math.max(0, (fa * fu - ua) / den)) : 0; const k = Math.max(0, fa + s * fu);
-  s = Math.min(1, Math.max(0, (k * fu - ua) / uu)); return f.clone().multiplyScalar(k).distanceTo(u.multiplyScalar(s).add(a));
-}
 
 const sparkMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
 const markMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, fog: false, depthTest: false });
@@ -115,7 +106,7 @@ export class Range {
   /** A standing figure. Its head centre sits at head height, 1.6 m, unless crouch lowers it. */
   dummy({ x = 0, z = -10, crouch = 0, color = COLORS.coral }) {
     const mesh = this.room.dummy(color, crouch); mesh.position.set(x, 0, z); mesh.rotation.y = Math.atan2(this.eye.x - x, this.eye.z - z); this.scene.add(mesh);
-    const t = { mesh, r: 0.145, pos: new THREE.Vector3(x, 1.6 - crouch, z), kind: 'dummy', crouch, color, trail: [] };
+    const t = { mesh, r: 0.13, pos: new THREE.Vector3(x, 1.6 - crouch, z), kind: 'dummy', crouch, color, trail: [] };
     t.move = (nx, nz = t.pos.z) => { t.pos.x = nx; t.pos.z = nz; mesh.position.set(nx, 0, nz); };
     this.targets.push(t); return t;
   }
@@ -138,17 +129,17 @@ export class Range {
     if (t.hidden) return null;
     if (t.kind !== 'dummy') return this.rayHits(t.pos, t.r) && !this.behindCover(t.pos) ? 'head' : null;
     const spots = [{ pos: t.pos, eye: this.eye }, ...t.trail.filter((s) => this.clock - s.at <= SCREEN_DELAY)].filter((s) => !this.behindCover(s.pos, s.eye)).map((s) => s.pos.clone().sub(s.eye).add(this.eye));
-    return spots.some((p) => this.rayHits(p, t.r)) ? 'head' : spots.some((p) => this.hitsBody(t, p)) ? 'body' : null;
+    const parts = spots.map((p) => this.strikes(t, p)); return parts.includes('head') ? 'head' : parts.includes('body') ? 'body' : null;
   }
   /** Does a wall stop the bullet before it gets as far as p? Follows the shot itself, so whatever you can see you can hit. */
   behindCover(p, e = this.eye) {
     const f = this.forward(), d = p.distanceTo(e) - 0.3, to = [e.x + f.x * d, e.y + f.y * d, e.z + f.z * d];
     return this.room.cover.userData.slabs.some((b) => blocked([e.x, e.y, e.z], to, b));
   }
-  hitsBody(t, p) {
-    const f = this.forward(), c = Math.cos(t.mesh.rotation.y), s = Math.sin(t.mesh.rotation.y), squash = 1 - t.crouch / 0.86;
-    const at = ([x, y], low) => new THREE.Vector3(p.x + x * c - this.eye.x, (low ? y * squash : y - t.crouch) + p.y - t.pos.y - this.eye.y, p.z - x * s - this.eye.z);
-    return [BODY, LEGS].some((list, low) => list.some(([a, b, r]) => rayGap(f, at(a, low), at(b, low)) <= r));
+  /** The shot against the exact shape you see. p is where the head centre is. */
+  strikes(t, p) {
+    const f = this.forward(), e = this.eye, c = Math.cos(t.mesh.rotation.y), s = Math.sin(t.mesh.rotation.y), x = e.x - p.x, z = e.z - p.z; if (this._v.copy(p).sub(e).cross(f).length() > 1.75) return null;
+    return strike([x * c - z * s, e.y - p.y + 1.6 - t.crouch, x * s + z * c], [f.x * c - f.z * s, f.y, f.x * s + f.z * c], t.crouch > 0);
   }
   under() { let best = null, d = Infinity; for (const t of this.targets) { const part = this.on(t); const l = t.pos.distanceTo(this.eye); if (part && l < d) { d = l; best = { t, part }; } } return best; }
   shoot() { this.onShot?.(this.under()); }
